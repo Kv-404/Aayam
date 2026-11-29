@@ -2,7 +2,7 @@ import { coordinatorPreviews } from "@shared/coordinators";
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Lock, X } from "lucide-react";
 import { FacultyCodeForm } from "@/components/FacultyCodeForm";
-import { fetchGoogleClientId, loadGoogleScript, loginWithGoogleCredential } from "@/lib/auth";
+import { fetchGoogleClientId, loadGoogleScript, loginWithGoogleCredential, renderGoogleButton } from "@/lib/auth";
 
 declare global {
   interface Window {
@@ -82,14 +82,7 @@ export function FacultyLoginModal({
         },
       });
 
-      buttonContainerRef.current.innerHTML = "";
-      window.google.accounts.id.renderButton(buttonContainerRef.current, {
-        theme: "outline",
-        size: "large",
-        text: "signin_with",
-        shape: "rectangular",
-        width: 320,
-      });
+      renderGoogleButton(buttonContainerRef.current);
       return true;
     }
 

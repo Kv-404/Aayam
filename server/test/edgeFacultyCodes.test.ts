@@ -62,36 +62,47 @@ describe("edge /api/auth/code", () => {
     assert.ok(row.last_login_at);
   });
 
-  it("gives one answer for a wrong code, an unknown name, and junk", async () => {
+  it("needs only the code, ignores a name, and gives one answer for a wrong code and junk", async () => {
     const t = makeEnv();
     const { code } = await createCode(t, "VF1", await adminCookie(t));
+    const codeOnly = await t.call("/api/auth/code", json({ code }, { "CF-Connecting-IP": "192.0.2.50" }));
+    assert.equal(codeOnly.status, 200);
+    assert.equal(((await codeOnly.json()) as { faculty: string }).faculty, "VF1");
+    // An older app still sends a name; any name works, since the code picks the person.
+    assert.equal((await login(t, "someone else", code, "192.0.2.51")).status, 200);
     const wrong = code === "000000" ? "000001" : "000000";
-    const cases: Array<[string, string]> = [["VF1", wrong], ["VF9", code], ["VF1", "12345"], ["VF1", "abcdef"], ["", code]];
-    for (const [i, [name, attempt]] of cases.entries()) {
-      const response = await login(t, name, attempt, `192.0.2.${i}`);
+    for (const [i, attempt] of [wrong, "12345", "abcdef", ""].entries()) {
+      const response = await login(t, "VF1", attempt, `192.0.2.${i}`);
       assert.equal(response.status, 401);
-      assert.deepEqual(await response.json(), { ok: false, error: "That name and code do not match." });
+      assert.deepEqual(await response.json(), { ok: false, error: "That code is not right." });
     }
   });
 
-  it("limits tries per IP and per name, and a sign-in clears the IP count", async () => {
+  it("gives every person a different code, and a turned-off code frees nobody else", async () => {
+    const t = makeEnv();
+    const cookie = await adminCookie(t);
+    const codes = new Set<string>();
+    for (let i = 0; i < 30; i++) codes.add((await createCode(t, `VF${i}`, cookie)).code);
+    assert.equal(codes.size, 30);
+    const keys = t.raw.prepare("SELECT COUNT(DISTINCT code_key) AS n FROM faculty_codes").get() as { n: number };
+    assert.equal(keys.n, 30);
+  });
+
+  it("limits tries per IP and for everyone, and a sign-in clears the IP count", async () => {
     const t = makeEnv();
     const cookie = await adminCookie(t);
     const { code } = await createCode(t, "VF1", cookie);
     const wrong = code === "000000" ? "000001" : "000000";
-    for (let i = 0; i < 10; i++) assert.equal((await login(t, "VF2", wrong, "203.0.113.9")).status, 401);
-    const blocked = await login(t, "VF1", code, "203.0.113.9");
+    for (let i = 0; i < 10; i++) assert.equal((await login(t, "", wrong, "203.0.113.9")).status, 401);
+    const blocked = await login(t, "", code, "203.0.113.9");
     assert.equal(blocked.status, 429);
     assert.ok(Number(blocked.headers.get("Retry-After")) > 0);
+    assert.equal((await login(t, "", code, "203.0.113.10")).status, 200);
+    assert.equal((t.raw.prepare("SELECT count(*) AS n FROM rate_limits WHERE key = 'code:203.0.113.10'").get() as { n: number }).n, 0);
 
-    // Ten misses on one name from many addresses lock that name for the day, even with the right code.
-    for (let i = 0; i < 10; i++) assert.equal((await login(t, "VF1", wrong, `198.18.0.${i}`)).status, 401);
-    assert.equal((await login(t, "VF1", code, "198.18.1.1")).status, 429);
-    // A reset by a manager unlocks the name.
-    const reset = await createCode(t, "VF1", cookie);
-    assert.equal((await login(t, "VF1", reset.code, "198.18.1.2")).status, 200);
-    const left = t.raw.prepare("SELECT count(*) AS n FROM rate_limits WHERE key IN ('code:198.18.1.2', 'codename:vf1')").get() as { n: number };
-    assert.equal(left.n, 0);
+    // 100 misses an hour from many addresses close code sign-in for everyone, even with the right code.
+    for (let i = 0; i < 90; i++) await login(t, "", wrong, `198.18.${Math.floor(i / 9)}.${i % 9}`);
+    assert.equal((await login(t, "", code, "198.19.0.1")).status, 429);
   });
 
   it("ends the session when the code is deactivated or reset", async () => {

@@ -19,7 +19,7 @@ type Step = "role" | "program" | "batch" | "cohort" | "faculty" | "code";
 
 /**
  * Who are you? → (student) course, batch, cohort: tapping a cohort finishes |
- * (faculty) Sign in with Google, or "I have a 6-digit code" (name + code, POST /api/auth/code).
+ * (faculty) Sign in with Google, or "I have a 6-digit code" (the code alone, POST /api/auth/code).
  * There is no theme step: the look lives in Settings and a returning person's theme is never reset.
  */
 export function Setup({
@@ -63,7 +63,7 @@ export function Setup({
           : step === "faculty"
             ? "Use your @itm.edu or @isu.ac.in Google account. Sign-in opens in your browser, then comes back here."
             : step === "code"
-              ? "Visiting faculty: use the code an admin gave you."
+              ? "Visiting faculty: type the 6-digit code an admin gave you. No name needed."
               : "";
 
   const go = (next: Step) => {
@@ -89,15 +89,16 @@ export function Setup({
     }
   };
 
-  const signInCode = async (name: string, code: string) => {
+  const signInCode = async (code: string) => {
     setBusy(true);
     setError(null);
     try {
-      const result = await signInWithCode(name, code);
+      const result = await signInWithCode(code);
       setFaculty(result.faculty);
       onDone({ role: "faculty", faculty: result.faculty });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "That name and code do not match.");
+      setError(err instanceof Error ? err.message : "That code is not right.");
+      throw err;
     } finally {
       setBusy(false);
     }
@@ -154,7 +155,7 @@ export function Setup({
               </>
             )
           ) : null}
-          {step === "code" ? <CodeForm theme={theme} busy={busy} onSubmit={(name, code) => void signInCode(name, code)} /> : null}
+          {step === "code" ? <CodeForm theme={theme} busy={busy} onSubmit={signInCode} /> : null}
           {error ? (
             <View accessibilityRole="alert" accessibilityLiveRegion="assertive" style={[styles.error, { borderColor: `${theme.danger}55`, backgroundColor: `${theme.danger}1a` }]}>
               <T style={{ color: theme.danger, fontSize: 14 }}>{error}</T>
@@ -182,81 +183,69 @@ function TextLink({ theme, label, onPress, role = "button" }: { theme: Theme; la
 }
 
 /**
- * Name as on the timetable, then six boxes on the number pad. One hidden-text field sits under the
- * boxes, so paste and the keyboard's one-time-code suggestion fill all six at once.
+ * Six boxes on the number pad; the code alone picks the person, and it signs in as soon as the sixth digit
+ * is in. A filled box turns solid, like the site's code page. One hidden field sits under the boxes, so
+ * paste and the keyboard's one-time-code suggestion fill all six at once. A wrong code clears the boxes.
  */
-function CodeForm({ theme, busy, onSubmit }: { theme: Theme; busy: boolean; onSubmit: (name: string, code: string) => void }) {
-  const [name, setName] = useState("");
+function CodeForm({ theme, busy, onSubmit }: { theme: Theme; busy: boolean; onSubmit: (code: string) => Promise<void> }) {
   const [code, setCode] = useState("");
   const [codeFocused, setCodeFocused] = useState(false);
-  const [nameFocused, setNameFocused] = useState(false);
+  const [failed, setFailed] = useState(false);
   const codeInput = useRef<TextInputInstance>(null);
-  const ready = name.trim().length > 0 && code.length === CODE_LENGTH;
-  const submit = () => {
-    if (ready && !busy) onSubmit(name, code);
+  const change = (text: string) => {
+    const next = text.replace(/\D/g, "").slice(0, CODE_LENGTH);
+    setCode(next);
+    if (next) setFailed(false);
+    if (next.length === CODE_LENGTH && !busy) {
+      onSubmit(next).catch(() => {
+        setFailed(true);
+        setCode("");
+        codeInput.current?.focus();
+      });
+    }
   };
   return (
-    <View style={{ gap: 16 }}>
-      <View style={{ gap: 6 }}>
-        <T w="medium" style={[typeScale.meta, { color: theme.fg }]}>
-          Name
-        </T>
+    <View style={{ gap: 12 }}>
+      <Pressable onPress={() => codeInput.current?.focus()} accessible={false} style={styles.boxes}>
+        {Array.from({ length: CODE_LENGTH }, (_, index) => {
+          const digit = code[index] ?? "";
+          const caret = codeFocused && !busy && index === Math.min(code.length, CODE_LENGTH - 1) && !digit;
+          const border = failed ? theme.danger : caret ? theme.fg : theme.input;
+          return (
+            <View
+              key={index}
+              importantForAccessibility="no-hide-descendants"
+              accessibilityElementsHidden
+              style={[styles.box, { borderColor: digit ? theme.fg : border, backgroundColor: digit ? theme.fg : theme.card }]}
+            >
+              <T w="bold" num hidden style={{ color: theme.bg, fontSize: 24 }}>
+                {digit}
+              </T>
+            </View>
+          );
+        })}
         <TextInput
+          ref={codeInput}
           autoFocus
-          value={name}
-          onChangeText={setName}
-          onFocus={() => setNameFocused(true)}
-          onBlur={() => setNameFocused(false)}
-          placeholder="Your name as on the timetable"
-          placeholderTextColor={theme.mutedFg}
-          accessibilityLabel="Faculty name, as on the timetable"
-          autoComplete="name"
-          autoCapitalize="words"
-          autoCorrect={false}
-          maxLength={80}
-          returnKeyType="next"
-          onSubmitEditing={() => codeInput.current?.focus()}
-          maxFontSizeMultiplier={MAX_FONT_SCALE}
-          style={[styles.field, { color: theme.fg, borderColor: nameFocused ? theme.fg : theme.input, backgroundColor: theme.card }]}
+          value={code}
+          editable={!busy}
+          onChangeText={change}
+          onFocus={() => setCodeFocused(true)}
+          onBlur={() => setCodeFocused(false)}
+          keyboardType="number-pad"
+          inputMode="numeric"
+          textContentType="oneTimeCode"
+          autoComplete="one-time-code"
+          maxLength={CODE_LENGTH}
+          accessibilityLabel="6-digit code"
+          accessibilityValue={{ text: code ? `${code.length} of 6 digits` : "empty" }}
+          caretHidden
+          style={styles.hiddenInput}
         />
-      </View>
-      <View style={{ gap: 6 }}>
-        <T w="medium" style={[typeScale.meta, { color: theme.fg }]}>
-          6-digit code
-        </T>
-        <Pressable onPress={() => codeInput.current?.focus()} accessible={false} style={styles.boxes}>
-          {Array.from({ length: CODE_LENGTH }, (_, index) => {
-            const digit = code[index] ?? "";
-            const caret = codeFocused && index === Math.min(code.length, CODE_LENGTH - 1);
-            return (
-              <View key={index} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.box, { borderColor: caret ? theme.fg : theme.input, backgroundColor: theme.card }]}>
-                <T w="bold" num hidden style={{ color: theme.fg, fontSize: 22 }}>
-                  {digit}
-                </T>
-              </View>
-            );
-          })}
-          <TextInput
-            ref={codeInput}
-            value={code}
-            onChangeText={(text) => setCode(text.replace(/\D/g, "").slice(0, CODE_LENGTH))}
-            onFocus={() => setCodeFocused(true)}
-            onBlur={() => setCodeFocused(false)}
-            keyboardType="number-pad"
-            inputMode="numeric"
-            textContentType="oneTimeCode"
-            autoComplete="one-time-code"
-            maxLength={CODE_LENGTH}
-            accessibilityLabel="6-digit code"
-            accessibilityValue={{ text: code ? `${code.length} of 6 digits` : "empty" }}
-            caretHidden
-            returnKeyType="go"
-            onSubmitEditing={submit}
-            style={styles.hiddenInput}
-          />
-        </Pressable>
-      </View>
-      <PrimaryButton theme={theme} full label={busy ? "Signing in…" : "Sign in"} busy={busy} disabled={!ready} onPress={submit} />
+      </Pressable>
+      <T w="medium" style={[typeScale.meta, { color: theme.mutedFg, minHeight: 20 }]}>
+        {busy ? "Checking…" : ""}
+      </T>
     </View>
   );
 }

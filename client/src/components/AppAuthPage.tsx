@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import { AayamIcon } from "@/components/AayamLogo";
 import { FacultyCodeForm } from "@/components/FacultyCodeForm";
-import { fetchGoogleClientId, loadGoogleScript } from "@/lib/auth";
+import { fetchGoogleClientId, loadGoogleScript, renderGoogleButton } from "@/lib/auth";
 
 /** The only place a session is sent. Fixed, so this page cannot be used to send a token anywhere else. */
 const APP_REDIRECT = "aayam://auth";
@@ -63,8 +63,7 @@ export function AppAuthPage() {
           }
         },
       });
-      buttonRef.current.innerHTML = "";
-      window.google.accounts.id.renderButton(buttonRef.current, { theme: "outline", size: "large", text: "signin_with", shape: "rectangular", width: 320 });
+      renderGoogleButton(buttonRef.current);
       return true;
     }
 

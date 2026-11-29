@@ -69,20 +69,33 @@ export interface FacultySignIn {
  * POST /api/auth/code. Visiting faculty: the sheet name and a 6-digit code. Same answer as Google, with
  * an empty email. `save: false` (the phone app hand-off page) keeps nothing in this browser.
  */
-export async function requestCodeSession(name: string, code: string, options: { save?: boolean } = {}): Promise<FacultySignIn> {
+/** Visiting faculty: the 6-digit code alone picks the person. */
+export async function requestCodeSession(code: string, options: { save?: boolean } = {}): Promise<FacultySignIn> {
   const save = options.save !== false;
   const res = await fetch(`${base}/api/auth/code`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: save ? "include" : "omit",
-    body: JSON.stringify({ name: name.trim(), code: code.trim() }),
+    body: JSON.stringify({ code: code.trim() }),
   });
   const data = (await res.json().catch(() => ({}))) as Partial<FacultySignIn> & { error?: string };
   if (!res.ok || !data.ok || typeof data.token !== "string" || !data.faculty) {
-    throw new Error(data.error || "That name and code do not match.");
+    throw new Error(data.error || "That code is not right.");
   }
   if (save) saveFacultySession(data.token);
   return { ok: true, email: data.email ?? "", faculty: data.faculty, canSeeAllFaculty: Boolean(data.canSeeAllFaculty), token: data.token };
+}
+
+/**
+ * Google's button, matched to the theme: dark style on dark themes, outline on light, pill shape like our buttons.
+ * Google's frame is opaque white on a page with `color-scheme: dark`; `light` on the holder keeps it see-through.
+ */
+export function renderGoogleButton(holder: HTMLElement, width = 320) {
+  if (!window.google?.accounts?.id) return;
+  const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
+  holder.innerHTML = "";
+  holder.style.colorScheme = "light";
+  window.google.accounts.id.renderButton(holder, { theme: dark ? "filled_black" : "outline", size: "large", text: "signin_with", shape: "pill", logo_alignment: "left", width });
 }
 
 /** Google's sign-in script is only needed on the teacher sign-in screen, so students never download it. */

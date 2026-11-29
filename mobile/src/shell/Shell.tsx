@@ -6,7 +6,7 @@ import * as Notifications from "expo-notifications";
 import type { BootstrapResponse } from "@shared/types.ts";
 import { findCoordinator } from "@shared/coordinators.ts";
 import { readChangesSeen, readFacultyLens, readView, saveChangesSeen, saveFacultyLens, saveView, type LensId, type TimetableView, type Who } from "../prefs";
-import { disableNotifications, enableNotifications, ensurePush, readNotifyOn, scheduleReminders } from "../notify";
+import { askNotificationsOnce, disableNotifications, enableNotifications, ensurePush, readNotifyOn, scheduleReminders } from "../notify";
 import { refreshWidgets } from "../widgets/handler";
 import { useLook } from "../theme";
 import { DayScreen, ScopeSheet, SectionSheet, UpdatesScreen, useTimetableModel, WeekScreen } from "../Timetable";
@@ -110,6 +110,10 @@ export function Shell({
   useEffect(() => {
     void readNotifyOn().then(setNotifyOn);
     void ensurePush(who);
+    // The first open asks for permission once (Android shows its own prompt).
+    void askNotificationsOnce(who).then((result) => {
+      if (result?.ok) setNotifyOn(true);
+    });
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") void ensurePush(who);
     });

@@ -11,6 +11,8 @@ import { readSession, type Who } from "./prefs";
 
 // Same key as the site: "1" after opt-in, removed when switched off.
 const NOTIFY = "timetable-notify";
+// Set once the app has asked for notification permission on its own, so it asks only on the first open.
+const NOTIFY_ASKED = "timetable-notify-asked";
 const PUSH_TOKEN = "timetable-app-push-token";
 // Who the token was last registered for, and when: JSON { who, at }. Re-sent when it differs or is a day old.
 const PUSH_FOR = "timetable-app-push-for";
@@ -48,7 +50,21 @@ async function ensureChannels() {
 }
 
 /**
- * Turn alerts on: ask permission (only from the user's tap, never on load), then register for push.
+ * First open after setup: ask Android once for notification permission and, if allowed, turn alerts on.
+ * Never asks again on its own; after that the Settings switch is the way. Already allowed: just turns on.
+ */
+export async function askNotificationsOnce(who: Who): Promise<{ ok: boolean; push: PushResult; message?: string } | null> {
+  try {
+    if ((await AsyncStorage.getItem(NOTIFY_ASKED)) === "1" || (await readNotifyOn())) return null;
+    await AsyncStorage.setItem(NOTIFY_ASKED, "1");
+  } catch {
+    return null;
+  }
+  return enableNotifications(who);
+}
+
+/**
+ * Turn alerts on: ask permission (once on the first open, then from the user's tap), then register for push.
  * Returns what worked so the switch can say so. Reminders need permission only; push also needs
  * a store or development build with Firebase set up.
  */

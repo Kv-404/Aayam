@@ -179,25 +179,25 @@ export async function signInFaculty(): Promise<FacultySignIn | null> {
 }
 
 /**
- * Visiting faculty sign-in: the name on the sheet and the 6-digit code an admin gave them.
+ * Visiting faculty sign-in: the 6-digit code an admin gave them; the code alone picks the person.
  * POST /api/auth/code answers like /api/auth/google (with `email: ""`); the token is checked with
  * /api/auth/me and saved exactly like the Google path, so the rest of the app cannot tell them apart.
  */
-export async function signInWithCode(name: string, code: string): Promise<{ token: string; faculty: FacultyPick }> {
+export async function signInWithCode(code: string): Promise<{ token: string; faculty: FacultyPick }> {
   let res: Response;
   try {
     res = await fetch(`${API_BASE}/api/auth/code`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "omit",
-      body: JSON.stringify({ name: name.trim(), code: code.trim() }),
+      body: JSON.stringify({ code: code.trim() }),
     });
   } catch {
     throw new Error("You are offline. Connect and try again.");
   }
   const data = (await res.json().catch(() => ({}))) as { ok?: boolean; token?: string; faculty?: string; email?: string; error?: string };
   if (!res.ok || !data.ok || typeof data.token !== "string" || !data.faculty) {
-    throw new Error(data.error || "That name and code do not match.");
+    throw new Error(data.error || "That code is not right.");
   }
   const faculty = (await facultyMe(data.token)) ?? { faculty: data.faculty, email: data.email ?? "" };
   await saveFaculty(faculty, data.token);

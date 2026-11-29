@@ -5,7 +5,7 @@ import { AlertCircle, ArrowRight, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { FacultyCodeForm } from "@/components/FacultyCodeForm";
 import { Input } from "@/components/ui/input";
-import { fetchGoogleClientId, loadGoogleScript, loginWithGoogleCredential } from "@/lib/auth";
+import { fetchGoogleClientId, loadGoogleScript, loginWithGoogleCredential, renderGoogleButton } from "@/lib/auth";
 import { signInFacultyLens } from "@/lib/facultyView";
 import {
   readFacultyEmail,
@@ -127,14 +127,7 @@ export function Setup({
           }
         },
       });
-      googleBtnRef.current.innerHTML = "";
-      window.google.accounts.id.renderButton(googleBtnRef.current, {
-        theme: "outline",
-        size: "large",
-        text: "signin_with",
-        shape: "rectangular",
-        width: 320,
-      });
+      renderGoogleButton(googleBtnRef.current);
       return true;
     }
 

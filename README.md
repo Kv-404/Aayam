@@ -35,7 +35,7 @@ Google Sheet ──xlsx──► sync job (GitHub Actions) ──► D1 ──�
 |---|---|
 | **Students** (no account) | Pick a batch, then a section. Day view on a phone, hour-grid week on a laptop. Change alerts, reminders 10 and 5 minutes before class, a calendar feed (`.ics`). |
 | **Faculty** (Google sign-in, college domains) | Opens on every lecture they teach, across all batches, on one grid. They can also open All classes, one whole batch, any cohort, or any teacher's week. |
-| **Visiting faculty** (name on the sheet + a 6-digit code) | The same as faculty, through "I have a 6-digit code" under the Google button. An admin makes, shares, resets or turns off the code in the Admin sheet. |
+| **Visiting faculty** (a 6-digit code, no name) | The same as faculty, through "I have a 6-digit code" under the Google button, which opens a code page that signs in on the sixth digit. An admin makes, shares, resets or turns off the code in the Admin sheet. |
 | **Coordinators** | The same, opening on the cohorts they own (My cohorts). |
 | **Admins** (chosen faculty signed in with Google; Admin button on their timetable) | Repoint a batch to next week's sheet, post notices that expire on their own, edit and push them again, switch on exam time, manage visiting faculty codes. |
 
