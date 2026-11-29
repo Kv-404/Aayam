@@ -31,5 +31,5 @@
     "GITHUB_REPO": "Kv-404/Aayam",
     "GITHUB_WORKFLOW": "sync.yml"
   }
-  // Secrets (wrangler secret put): AUTH_SECRET, GOOGLE_CLIENT_ID, ALLOWED_EMAIL_DOMAINS, ADMIN_PASSWORD, GITHUB_TOKEN
+  // Secrets (wrangler secret put): AUTH_SECRET, GOOGLE_CLIENT_ID, ALLOWED_EMAIL_DOMAINS, GITHUB_TOKEN
 }

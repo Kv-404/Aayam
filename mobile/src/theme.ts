@@ -30,14 +30,14 @@ export function tint(hex: string, alpha = 0.16) {
 
 /**
  * The site's `.cal-chip` in three modes (client/src/index.css):
- * colours on = tonal container (`container`/`onContainer` from themes.ts) + 3px bar in the full fill; bold = solid tone with ink text;
+ * colours on = soft 16% tint with normal text + 3px bar in the full fill; bold = solid tone with ink text;
  * colours off = plain with a border-coloured bar. The live card is solid in the class colour (`.cal-chip.is-now`).
  */
 export function chipStyle(theme: Theme, subject: string, status: DisplayStatus, live = false) {
   const tone = theme.tones[toneFor(subject, status)];
   if (!theme.look.colors) return { bg: "transparent", bar: theme.border, text: theme.fg, sub: theme.mutedFg, roomBg: theme.muted, solid: false };
   if (theme.look.bold || live) return { bg: tone.fill, bar: "transparent", text: tone.ink, sub: tone.ink, roomBg: tint(tone.ink, 0.12), solid: true };
-  return { bg: tone.container, bar: tone.fill, text: tone.onContainer, sub: tone.onContainer, roomBg: tint(theme.bg, 0.5), solid: false };
+  return { bg: tint(tone.fill), bar: tone.fill, text: theme.fg, sub: theme.fg, roomBg: tint(theme.bg, 0.8), solid: false };
 }
 
 export const fonts = {

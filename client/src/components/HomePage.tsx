@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { cohortLabel, cohortPrograms, cohortYears, cohortsInYear, type CohortChoice, DEFAULT_COHORT_CHOICES } from "@shared/cohort";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
@@ -41,7 +41,6 @@ export function HomePage({
   onNavigateCohort,
   choices = DEFAULT_COHORT_CHOICES,
   onOpenFacultyLogin,
-  onNavigateUrl,
   onPrefetchBatch,
   theme,
 }: HomePageProps) {
@@ -61,20 +60,6 @@ export function HomePage({
   const programs = useMemo(() => cohortPrograms(choices), [choices]);
   const batches = useMemo(() => (program ? cohortYears(choices, program) : []), [choices, program]);
   const cohorts = useMemo(() => (program && batch ? cohortsInYear(choices, program, batch) : []), [choices, program, batch]);
-
-  function openPage(event: MouseEvent, url: string) {
-    event.preventDefault();
-    if (onNavigateUrl) {
-      onNavigateUrl(url);
-      return;
-    }
-    window.history.pushState(null, "", url);
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  }
-
-  function openAdmin(event: MouseEvent) {
-    openPage(event, "/admin");
-  }
 
   function chooseProgram(course: string) {
     setProgram(course);
@@ -133,15 +118,6 @@ export function HomePage({
     <main className="relative mx-auto flex w-full max-w-md flex-1 flex-col px-4 pt-20 pb-4 sm:px-6 sm:pt-24 sm:pb-8">
       <div className="fixed inset-x-0 top-0 z-10 flex items-center justify-between px-5 pt-[max(0.85rem,env(safe-area-inset-top))]">
         <AayamIcon size={26} />
-        <div className="flex items-center gap-2">
-          <a
-            href="/admin"
-            onClick={openAdmin}
-            className="-mr-2 inline-flex min-h-11 items-center px-2 text-meta text-muted-foreground hover:text-foreground"
-          >
-            Admin
-          </a>
-        </div>
       </div>
 
       {/* Phone: anchored near the top so the list does not jump between steps. Wider: centred. */}

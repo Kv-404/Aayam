@@ -28,11 +28,20 @@ export interface AdminSession {
   examMode: boolean;
 }
 
+/** Admins are Google faculty with `canManageFaculty`. Their saved session goes as a Bearer header. */
+function adminHeaders(hasBody: boolean) {
+  const token = readFacultySession();
+  const headers: Record<string, string> = { "X-Aayam-Admin": "1" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (hasBody) headers["Content-Type"] = "application/json";
+  return headers;
+}
+
 async function send(path: string, body?: unknown) {
   const response = await fetch(path, {
     method: body === undefined ? "GET" : "POST",
     credentials: "include",
-    headers: body === undefined ? undefined : { "Content-Type": "application/json", "X-Aayam-Admin": "1" },
+    headers: adminHeaders(body !== undefined),
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const payload = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string; signedIn?: boolean; sheets?: AdminSheet[]; notices?: AdminNotice[]; examMode?: boolean; delivered?: number; syncing?: boolean; queued?: boolean };
@@ -49,14 +58,6 @@ export function fetchAdminSession() {
       examMode: Boolean(payload.examMode),
     }),
   );
-}
-
-export function loginAdmin(password: string) {
-  return send("/api/admin/login", { password });
-}
-
-export function logoutAdmin() {
-  return send("/api/admin/logout", {});
 }
 
 export function saveAdminSheet(course: string, batch: string, url: string) {
@@ -87,24 +88,15 @@ export function setAdminExamMode(examMode: boolean) {
   return send("/api/admin/settings", { examMode });
 }
 
-export function changeAdminPassword(current: string, next: string) {
-  return send("/api/admin/password", { current, next });
-}
-
 // ---------------------------------------------------------------------------
-// Visiting-faculty codes. Allowed for the admin password session or a Google faculty with
-// `canManageFaculty`, whose saved session goes as a Bearer header.
+// Visiting-faculty codes. Same admins.
 // ---------------------------------------------------------------------------
 
 async function sendFaculty(body?: unknown) {
-  const token = readFacultySession();
-  const headers: Record<string, string> = { "X-Aayam-Admin": "1" };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch("/api/admin/faculty-codes", {
     method: body === undefined ? "GET" : "POST",
     credentials: "include",
-    headers,
+    headers: adminHeaders(body !== undefined),
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const payload = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string; codes?: FacultyCodeEntry[]; name?: string; code?: string };

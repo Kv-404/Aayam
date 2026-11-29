@@ -1,4 +1,4 @@
-import { GraduationCap, Settings } from "lucide-react";
+import { GraduationCap, Settings, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { AayamLogo } from "@/components/AayamLogo";
 import { EXAM_URL } from "@/components/dashboard/SettingsSheet";
@@ -17,6 +17,8 @@ export function Header({
   settingsOpen,
   onSettings,
   onHome,
+  onAdmin,
+  adminOpen = false,
 }: {
   scopeMenu: ReactNode;
   /** The Now or Next line, or the weekday picker in Day view. */
@@ -27,6 +29,9 @@ export function Header({
   settingsOpen: boolean;
   onSettings: () => void;
   onHome: () => void;
+  /** Set only for an admin: shows the Admin button. */
+  onAdmin?: () => void;
+  adminOpen?: boolean;
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur-md short:relative">
@@ -65,6 +70,22 @@ export function Header({
               </a>
             )}
             {search}
+            {onAdmin && (
+              <button
+                type="button"
+                aria-label="Admin"
+                title="Admin"
+                aria-expanded={adminOpen}
+                aria-haspopup="dialog"
+                data-testid="admin-button"
+                onClick={onAdmin}
+                className={`inline-flex size-11 items-center justify-center rounded-lg sm:size-10 ${
+                  adminOpen ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <ShieldCheck className="size-4" aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
               aria-label="Settings"

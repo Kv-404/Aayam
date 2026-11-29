@@ -1,130 +1,26 @@
 import { acceptSpreadsheetId, COHORT_TEMPLATES, cohortTemplate, spreadsheetExportUrl, spreadsheetUrl, type SheetLinkRow } from "../config.ts";
 import type { SqlDb } from "../d1/sql.ts";
-import { base64UrlToBytes, bytesToBase64Url, hmacSha256, randomBytes, sha256Hex, timingSafeEqual, utf8 } from "./crypto.ts";
-import { authSecret, type Ctx, type Env } from "./env.ts";
-import { clearedCookie, clientIp, cookie, errorJson, field, HttpError, json, parseCookies, readJson } from "./http.ts";
-import { checkRate, clearRate, recordFailure } from "./rateLimit.ts";
+import { activeFaculty } from "./auth.ts";
+import { bytesToBase64Url } from "./crypto.ts";
+import type { Ctx } from "./env.ts";
+import { errorJson, field, json, readJson } from "./http.ts";
 import { requestSync } from "./sync.ts";
 
 /** Admin dashboard and web-push routes. Response shapes are what `client/src/lib/admin.ts` expects. */
 
-const ADMIN_COOKIE = "aayam_admin";
-const SESSION_SECONDS = 12 * 60 * 60;
-const LOGIN_LIMIT = { max: 5, windowMs: 15 * 60 * 1000 };
-const HASH_PREFIX = "hmac-sha256";
-
-// ---------------------------------------------------------------------------
-// Password. scrypt does not fit in 10 ms of CPU, so the hash is an HMAC keyed by AUTH_SECRET:
-// `hmac-sha256:<salt b64url>:<digest b64url>`, digest = HMAC-SHA256(AUTH_SECRET, salt || password).
-// ---------------------------------------------------------------------------
-
-async function passwordDigest(secret: string, salt: Uint8Array, password: string) {
-  const pass = utf8(password);
-  const data = new Uint8Array(salt.length + pass.length);
-  data.set(salt, 0);
-  data.set(pass, salt.length);
-  return hmacSha256(secret, data);
-}
-
-export async function hashPassword(secret: string, password: string) {
-  const salt = randomBytes(16);
-  return `${HASH_PREFIX}:${bytesToBase64Url(salt)}:${bytesToBase64Url(await passwordDigest(secret, salt, password))}`;
-}
-
-function parseHash(stored: string | null) {
-  const parts = (stored ?? "").split(":");
-  if (parts.length !== 3 || parts[0] !== HASH_PREFIX) return null;
-  const salt = base64UrlToBytes(parts[1] ?? "");
-  const digest = base64UrlToBytes(parts[2] ?? "");
-  if (!salt || !digest || salt.length < 16 || digest.length !== 32) return null;
-  return { salt, digest };
-}
-
-const DUMMY = { salt: new Uint8Array(16), digest: new Uint8Array(32) };
-
-/** A missing or broken hash still computes a digest, so the failure is not faster. */
-export async function verifyPassword(secret: string, password: string, stored: string | null) {
-  const parsed = parseHash(stored);
-  const target = parsed ?? DUMMY;
-  const actual = await passwordDigest(secret, target.salt, password);
-  return timingSafeEqual(actual, target.digest) && Boolean(parsed);
-}
-
-/** The only read of the admin password hash. Nothing else selects this column. */
-async function readAdminPasswordHash(db: SqlDb) {
-  const rows = await db.all<{ password_hash: string }>("SELECT password_hash FROM admin_password WHERE id = 1");
-  const value = rows[0]?.password_hash;
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
-function writeHashStatement(hash: string) {
-  return {
-    sql: `INSERT INTO admin_password (id, password_hash, updated_at) VALUES (1, ?, ?)
-      ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash, updated_at = excluded.updated_at`,
-    params: [hash, new Date().toISOString()],
-  };
-}
-
 /**
- * The stored hash. When the table is empty, or still holds a hash this Worker cannot check (an old
- * scrypt row), ADMIN_PASSWORD is hashed into it first.
+ * An admin: a Google faculty session whose `faculty_directory.can_manage_faculty` is 1 (read now).
+ * The page always sends `X-Aayam-Admin: 1`, so a plain cross-site form cannot reach this.
+ * Code sessions are never admins. Otherwise the error response.
  */
-async function storedHash(env: Env, db: SqlDb, secret: string) {
-  const existing = await readAdminPasswordHash(db);
-  if (existing && parseHash(existing)) return existing;
-  const password = env.ADMIN_PASSWORD?.trim() ?? "";
-  if (password.length < 12 || password.length > 200) return existing;
-  const hash = await hashPassword(secret, password);
-  await db.run([writeHashStatement(hash)]);
-  return hash;
-}
-
-async function passwordMatches(env: Env, db: SqlDb, secret: string, password: string) {
-  if (password.length < 1 || password.length > 200) return false;
-  return verifyPassword(secret, password, await storedHash(env, db, secret));
-}
-
-// ---------------------------------------------------------------------------
-// Sessions: a random token in the cookie, its sha256 in `admin_sessions`.
-// ---------------------------------------------------------------------------
-
-async function createAdminSession(db: SqlDb, extra: Array<{ sql: string; params?: unknown[] }> = []) {
-  const token = bytesToBase64Url(randomBytes(32));
-  const now = Date.now();
-  await db.run([
-    ...extra,
-    { sql: "DELETE FROM admin_sessions WHERE expires_at <= ?", params: [new Date(now).toISOString()] },
-    {
-      sql: "INSERT INTO admin_sessions (token_hash, expires_at) VALUES (?, ?)",
-      params: [await sha256Hex(token), new Date(now + SESSION_SECONDS * 1000).toISOString()],
-    },
-  ]);
-  return token;
-}
-
-export async function adminSessionValid(db: SqlDb, token: string) {
-  if (!token || token.length < 20 || token.length > 200) return false;
-  const tokenHash = await sha256Hex(token);
-  const rows = await db.all<{ expires_at: string }>("SELECT expires_at FROM admin_sessions WHERE token_hash = ?", [tokenHash]);
-  const expires = rows[0]?.expires_at;
-  if (!expires) return false;
-  if (new Date(expires).getTime() <= Date.now()) {
-    await db.run([{ sql: "DELETE FROM admin_sessions WHERE token_hash = ?", params: [tokenHash] }]);
-    return false;
-  }
-  return true;
-}
-
-export const adminToken = (request: Request) => parseCookies(request.headers.get("Cookie"))[ADMIN_COOKIE] ?? "";
-const adminCookie = (token: string, request: Request) => cookie(ADMIN_COOKIE, token, SESSION_SECONDS, "Strict", request);
-
-/** A signed-in admin, sent by the dashboard (which always adds `X-Aayam-Admin: 1`). Otherwise the error response. */
-async function requireAdmin(ctx: Ctx): Promise<Response | null> {
+export async function requireAdmin(ctx: Ctx): Promise<Response | null> {
   if (ctx.request.headers.get("X-Aayam-Admin") !== "1") return errorJson(401, "Sign in again.");
   try {
-    return (await adminSessionValid(ctx.db, adminToken(ctx.request))) ? null : errorJson(401, "Sign in again.");
+    const person = await activeFaculty(ctx);
+    if (!person) return errorJson(401, "Sign in again.");
+    return person.via === "google" && person.canManageFaculty ? null : errorJson(403, "You are not an admin.");
   } catch {
-    return errorJson(503, "Admin sign-in is unavailable.");
+    return errorJson(503, "Admin is unavailable.");
   }
 }
 
@@ -227,71 +123,11 @@ export async function checkSheetReadable(id: string): Promise<string | null> {
 
 export async function adminSession(ctx: Ctx) {
   try {
-    if (!(await adminSessionValid(ctx.db, adminToken(ctx.request)))) return json({ signedIn: false });
+    if (await requireAdmin(ctx)) return json({ signedIn: false });
     const [sheets, notices, examMode] = await Promise.all([sheetRows(ctx.db), listRecentNotices(ctx.db), readExamMode(ctx.db)]);
     return json({ signedIn: true, sheets, notices, examMode });
   } catch {
     return json({ signedIn: false });
-  }
-}
-
-export async function adminLogin(ctx: Ctx) {
-  const rateKey = `admin:${clientIp(ctx.request)}`;
-  try {
-    const rate = await checkRate(ctx.db, rateKey, LOGIN_LIMIT);
-    if (rate.limited) {
-      return errorJson(429, `Too many tries. Wait ${rate.retryAfterSeconds} seconds.`, { "Retry-After": String(rate.retryAfterSeconds) });
-    }
-    const body = await readJson(ctx.request);
-    const password = typeof body.password === "string" ? body.password : "";
-    if (!password || password.length > 200) {
-      await recordFailure(ctx.db, rateKey, LOGIN_LIMIT);
-      return errorJson(401, "That password is not right.");
-    }
-    const secret = authSecret(ctx.env);
-    if (!secret) return errorJson(503, "Admin sign-in is unavailable.");
-    if (!(await passwordMatches(ctx.env, ctx.db, secret, password))) {
-      await recordFailure(ctx.db, rateKey, LOGIN_LIMIT);
-      return errorJson(401, "That password is not right.");
-    }
-    await clearRate(ctx.db, rateKey);
-    const token = await createAdminSession(ctx.db);
-    return json({ ok: true }, 200, { "Set-Cookie": adminCookie(token, ctx.request) });
-  } catch (error) {
-    if (error instanceof HttpError) throw error;
-    return errorJson(503, "Admin sign-in is unavailable.");
-  }
-}
-
-export async function adminLogout(ctx: Ctx) {
-  const token = adminToken(ctx.request);
-  try {
-    if (token) await ctx.db.run([{ sql: "DELETE FROM admin_sessions WHERE token_hash = ?", params: [await sha256Hex(token)] }]);
-  } catch {
-    // The cookie is still cleared.
-  }
-  return json({ ok: true }, 200, { "Set-Cookie": clearedCookie(ADMIN_COOKIE, "Strict", ctx.request) });
-}
-
-export async function adminPassword(ctx: Ctx) {
-  const denied = await requireAdmin(ctx);
-  if (denied) return denied;
-  const body = await readJson(ctx.request);
-  const current = typeof body.current === "string" ? body.current : "";
-  const next = typeof body.next === "string" ? body.next : "";
-  if (next.length < 12 || next.length > 200) return errorJson(400, "Use at least 12 characters.");
-  try {
-    const secret = authSecret(ctx.env);
-    if (!secret) throw new Error("AUTH_SECRET is not configured.");
-    if (!(await passwordMatches(ctx.env, ctx.db, secret, current))) return errorJson(401, "That password is not right.");
-    // New hash, every old session gone, and a fresh session for this browser, in one batch.
-    const token = await createAdminSession(ctx.db, [
-      writeHashStatement(await hashPassword(secret, next)),
-      { sql: "DELETE FROM admin_sessions" },
-    ]);
-    return json({ ok: true }, 200, { "Set-Cookie": adminCookie(token, ctx.request) });
-  } catch {
-    return errorJson(503, "The password could not be changed.");
   }
 }
 

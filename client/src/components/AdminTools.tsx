@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Check, Copy, Share2 } from "lucide-react";
+import { Check, Copy, Share2 } from "lucide-react";
 import { fetchBootstrap } from "@/lib/api";
 import { fetchCurrentAuth } from "@/lib/auth";
 import {
-  changeAdminPassword,
   deactivateFacultyCode,
   fetchFacultyCodes,
   resetFacultyCode,
   type FacultyCodeEntry,
   fetchAdminSession,
-  loginAdmin,
-  logoutAdmin,
   saveAdminSheet,
   deleteAdminNotice,
   sendAdminNotice,
@@ -327,13 +324,13 @@ function FacultyCodesPanel() {
   );
 }
 
-export function AdminPage({ onHome }: { onHome: () => void }) {
+/** Admin tools for a Google faculty with `canManageFaculty`, shown in the Admin sheet of their timetable. */
+export function AdminTools() {
   const [confirm, confirmSheet] = useConfirm();
   const [ready, setReady] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
-  /** A Google faculty allowed to manage visiting-faculty codes, without the admin password. */
-  const [manager, setManager] = useState("");
-  const [password, setPassword] = useState("");
+  /** The signed-in Google faculty, shown when they are not an admin. */
+  const [faculty, setFaculty] = useState("");
   const [sheets, setSheets] = useState<AdminSheet[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [notices, setNotices] = useState<AdminNotice[]>([]);
@@ -343,16 +340,13 @@ export function AdminPage({ onHome }: { onHome: () => void }) {
   const [expiresInDays, setExpiresInDays] = useState(3);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [examMode, setExamMode] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [nextPassword, setNextPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
 
   async function load() {
     const [session, auth] = await Promise.all([fetchAdminSession(), fetchCurrentAuth()]);
-    setManager(auth.authenticated && auth.canManageFaculty ? auth.faculty || "Faculty" : "");
+    setFaculty(auth.authenticated ? auth.faculty || "" : "");
     setSignedIn(session.signedIn);
     setSheets(session.sheets);
     setNotices(session.notices);
@@ -363,27 +357,6 @@ export function AdminPage({ onHome }: { onHome: () => void }) {
   useEffect(() => {
     void load().catch(() => setReady(true));
   }, []);
-
-  async function signIn() {
-    setError("");
-    setBusy("signin");
-    try {
-      await loginAdmin(password);
-      setPassword("");
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "That password is not right.");
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function signOut() {
-    await logoutAdmin().catch(() => undefined);
-    setSignedIn(false);
-    setSheets([]);
-    setNotices([]);
-  }
 
   async function saveSheet(sheet: AdminSheet) {
     const key = `${sheet.course}\0${sheet.batch}`;
@@ -495,77 +468,22 @@ export function AdminPage({ onHome }: { onHome: () => void }) {
     }
   }
 
-  async function changePassword() {
-    setError("");
-    setNote("");
-    setBusy("password");
-    try {
-      await changeAdminPassword(currentPassword, nextPassword);
-      setCurrentPassword("");
-      setNextPassword("");
-      setShowPassword(false);
-      setNote("Password changed.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "The password could not be changed.");
-    } finally {
-      setBusy("");
-    }
-  }
-
   const courses = [...new Set(sheets.map((sheet) => sheet.course))];
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-6 py-8">
-      <div className="flex items-center justify-between">
-        <button type="button" onClick={onHome} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="size-3.5" aria-hidden="true" />
-          Home
-        </button>
-        {signedIn ? (
-          <button type="button" onClick={() => void signOut()} className="text-xs text-muted-foreground hover:text-foreground">
-            Sign out
-          </button>
-        ) : null}
-      </div>
-
-      <h1 className="mt-8 text-3xl font-medium tracking-tight">Admin</h1>
-
-      {!ready ? <p className="mt-6 text-sm text-muted-foreground">Checking the session…</p> : null}
-
-      {ready && !signedIn && manager ? (
-        <div className="mt-8 grid gap-4">
-          <p className="text-sm text-muted-foreground">Signed in as {manager}. You can manage visiting faculty codes.</p>
-          <FacultyCodesPanel />
-          <p className="text-xs text-muted-foreground">Sheet links and notices need the admin password.</p>
-        </div>
-      ) : null}
+    <div className="px-3 pb-8">
+      {!ready ? <p className="mt-2 text-sm text-muted-foreground">Checking the session…</p> : null}
 
       {ready && !signedIn ? (
-        <form
-          className="mt-8 grid gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void signIn();
-          }}
-        >
-          <label className="grid gap-2 text-sm">
-            Password
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="rounded-xl border border-border bg-transparent px-4 py-3 outline-none focus:border-foreground"
-            />
-          </label>
-          <button type="submit" disabled={!password || busy === "signin"} className="rounded-xl bg-foreground px-4 py-3 text-sm text-background disabled:opacity-40">
-            Sign in
-          </button>
-        </form>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {faculty
+            ? `Signed in as ${faculty}. This account is not an admin.`
+            : "Sign in with Google as faculty to use Admin."}
+        </p>
       ) : null}
 
       {ready && signedIn ? (
-        <div className="mt-8 grid gap-10">
+        <div className="mt-2 grid gap-10">
           <section className="flex items-center justify-between gap-4 rounded-2xl border border-border p-4">
             <div>
               <h2 className="text-lg font-medium tracking-tight">Exam time</h2>
@@ -745,50 +663,12 @@ export function AdminPage({ onHome }: { onHome: () => void }) {
             ) : null}
           </section>
 
-          <section>
-            {showPassword ? (
-              <form
-                className="grid gap-3"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void changePassword();
-                }}
-              >
-                <h2 className="text-lg font-medium tracking-tight">Change password</h2>
-                <input
-                  type="password"
-                  autoComplete="current-password"
-                  value={currentPassword}
-                  onChange={(event) => setCurrentPassword(event.target.value)}
-                  placeholder="Current password"
-                  aria-label="Current password"
-                  className="rounded-xl border border-border bg-transparent px-3 py-2.5 outline-none focus:border-foreground"
-                />
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  value={nextPassword}
-                  onChange={(event) => setNextPassword(event.target.value)}
-                  placeholder="New password, at least 12 characters"
-                  aria-label="New password"
-                  className="rounded-xl border border-border bg-transparent px-3 py-2.5 outline-none focus:border-foreground"
-                />
-                <button type="submit" disabled={busy === "password"} className="justify-self-start rounded-lg bg-foreground px-3 py-2 text-sm text-background disabled:opacity-40">
-                  Save password
-                </button>
-              </form>
-            ) : (
-              <button type="button" onClick={() => setShowPassword(true)} className="text-sm text-muted-foreground hover:text-foreground">
-                Change password
-              </button>
-            )}
-          </section>
         </div>
       ) : null}
 
       {error ? <p className="mt-6 text-sm text-danger" role="alert">{error}</p> : null}
       {note ? <p className="mt-6 text-sm text-muted-foreground" role="status">{note}</p> : null}
       {confirmSheet}
-    </main>
+    </div>
   );
 }

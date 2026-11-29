@@ -4,13 +4,13 @@ import { signSession, verifySession } from "../src/edge/auth.ts";
 import { codeHash, generateCode } from "../src/edge/facultyCodes.ts";
 import { json, makeEnv, SECRET, type TestEnv } from "./helpers/edgeEnv.ts";
 
-const PASSWORD = "correct horse battery";
 const admin = { "X-Aayam-Admin": "1" };
 
+/** A Google admin's session cookie (`can_manage_faculty = 1`). */
 async function adminCookie(t: TestEnv) {
-  const response = await t.call("/api/admin/login", json({ password: PASSWORD }, { "CF-Connecting-IP": "198.51.100.7" }));
-  assert.equal(response.status, 200);
-  return /aayam_admin=([^;]*)/.exec(response.headers.get("Set-Cookie") ?? "")![0];
+  addFaculty(t, "admin@itm.edu", "Dr. Admin", 1);
+  const token = await signSession(SECRET, { email: "admin@itm.edu", faculty: "Dr. Admin", canSeeAllFaculty: false });
+  return `timetable_faculty_session=${encodeURIComponent(token)}`;
 }
 
 function addFaculty(t: TestEnv, email: string, name: string, manage = 0, active = 1) {
@@ -38,7 +38,7 @@ describe("faculty code helpers", () => {
 
 describe("edge /api/auth/code", () => {
   it("signs in with the code: same response shape as Google, email empty, and /me works", async () => {
-    const t = makeEnv({ ADMIN_PASSWORD: PASSWORD });
+    const t = makeEnv();
     const created = await createCode(t, "VF1", await adminCookie(t));
     assert.match(created.code, /^\d{6}$/);
     assert.equal(created.codes.length, 1);
@@ -63,7 +63,7 @@ describe("edge /api/auth/code", () => {
   });
 
   it("gives one answer for a wrong code, an unknown name, and junk", async () => {
-    const t = makeEnv({ ADMIN_PASSWORD: PASSWORD });
+    const t = makeEnv();
     const { code } = await createCode(t, "VF1", await adminCookie(t));
     const wrong = code === "000000" ? "000001" : "000000";
     const cases: Array<[string, string]> = [["VF1", wrong], ["VF9", code], ["VF1", "12345"], ["VF1", "abcdef"], ["", code]];
@@ -75,7 +75,7 @@ describe("edge /api/auth/code", () => {
   });
 
   it("limits tries per IP and per name, and a sign-in clears the IP count", async () => {
-    const t = makeEnv({ ADMIN_PASSWORD: PASSWORD });
+    const t = makeEnv();
     const cookie = await adminCookie(t);
     const { code } = await createCode(t, "VF1", cookie);
     const wrong = code === "000000" ? "000001" : "000000";
@@ -95,7 +95,7 @@ describe("edge /api/auth/code", () => {
   });
 
   it("ends the session when the code is deactivated or reset", async () => {
-    const t = makeEnv({ ADMIN_PASSWORD: PASSWORD });
+    const t = makeEnv();
     const cookie = await adminCookie(t);
     const first = await createCode(t, "VF1", cookie);
     const token = String(((await (await login(t, "VF1", first.code)).json()) as { token: string }).token);
@@ -119,15 +119,14 @@ describe("edge /api/auth/code", () => {
 });
 
 describe("edge /api/admin/faculty-codes permissions", () => {
-  it("allows the admin session and a Google manager, refuses everyone else", async () => {
-    const t = makeEnv({ ADMIN_PASSWORD: PASSWORD });
+  it("allows a Google admin, refuses everyone else", async () => {
+    const t = makeEnv();
     addFaculty(t, "manager@itm.edu", "Dr. Manager", 1);
     addFaculty(t, "teacher@itm.edu", "Teacher", 0);
     const manager = await signSession(SECRET, { email: "manager@itm.edu", faculty: "Dr. Manager", canSeeAllFaculty: false });
     const teacher = await signSession(SECRET, { email: "teacher@itm.edu", faculty: "Teacher", canSeeAllFaculty: false });
     const list = (headers: Record<string, string>) => t.call("/api/admin/faculty-codes", { headers });
 
-    assert.equal((await list({ ...admin, Cookie: await adminCookie(t) })).status, 200);
     assert.equal((await list({ ...admin, Authorization: `Bearer ${manager}` })).status, 200);
     assert.equal((await list({ ...admin, Cookie: `timetable_faculty_session=${encodeURIComponent(manager)}` })).status, 200);
     assert.deepEqual(await (await me(t, manager)), { authenticated: true, email: "manager@itm.edu", faculty: "Dr. Manager", canSeeAllFaculty: false, canManageFaculty: true, via: "google" });
@@ -149,7 +148,7 @@ describe("edge /api/admin/faculty-codes permissions", () => {
   });
 
   it("needs a name", async () => {
-    const t = makeEnv({ ADMIN_PASSWORD: PASSWORD });
+    const t = makeEnv();
     const response = await t.call("/api/admin/faculty-codes", json({ name: "  " }, { ...admin, Cookie: await adminCookie(t) }));
     assert.equal(response.status, 400);
   });

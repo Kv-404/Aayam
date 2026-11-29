@@ -1,5 +1,5 @@
 import type { SqlDb } from "../d1/sql.ts";
-import { adminSessionValid, adminToken } from "./admin.ts";
+import { requireAdmin } from "./admin.ts";
 import { activeFaculty, FACULTY_COOKIE, SESSION_SECONDS, signSession } from "./auth.ts";
 import { bytesToBase64Url, hmacSha256, timingSafeEqual, utf8 } from "./crypto.ts";
 import { authSecret, type Ctx } from "./env.ts";
@@ -8,8 +8,8 @@ import { checkRate, recordFailure } from "./rateLimit.ts";
 
 /**
  * Visiting faculty sign in with their sheet name and a permanent 6-digit code. The code is stored only as
- * HMAC-SHA256(AUTH_SECRET, "code:" + lower(name) + ":" + code). An admin, or a Google faculty whose
- * `faculty_directory.can_manage_faculty` is 1, creates, resets, and deactivates codes.
+ * HMAC-SHA256(AUTH_SECRET, "code:" + lower(name) + ":" + code). An admin (a Google faculty whose
+ * `faculty_directory.can_manage_faculty` is 1) creates, resets, and deactivates codes.
  */
 
 const IP_LIMIT = { max: 10, windowMs: 15 * 60 * 1000 };
@@ -106,25 +106,9 @@ export async function authCode(ctx: Ctx) {
   );
 }
 
-/**
- * The admin password session, or a Google faculty session whose directory row (read now) can manage
- * faculty. The page always sends `X-Aayam-Admin: 1`, so a plain cross-site form cannot reach this.
- */
-async function requireFacultyManager(ctx: Ctx): Promise<Response | null> {
-  if (ctx.request.headers.get("X-Aayam-Admin") !== "1") return errorJson(401, "Sign in again.");
-  try {
-    if (await adminSessionValid(ctx.db, adminToken(ctx.request))) return null;
-    const person = await activeFaculty(ctx);
-    if (!person) return errorJson(401, "Sign in again.");
-    return person.via === "google" && person.canManageFaculty ? null : errorJson(403, "You cannot manage faculty codes.");
-  } catch {
-    return errorJson(503, "Faculty codes are unavailable.");
-  }
-}
-
 /** `GET /api/admin/faculty-codes`: every code user, without hashes. */
 export async function adminFacultyCodesList(ctx: Ctx) {
-  const denied = await requireFacultyManager(ctx);
+  const denied = await requireAdmin(ctx);
   if (denied) return denied;
   return json({ ok: true, codes: await listCodes(ctx.db) });
 }
@@ -134,7 +118,7 @@ export async function adminFacultyCodesList(ctx: Ctx) {
  * active again) and returns the plain code once. `{ name, deactivate: true }` turns it off.
  */
 export async function adminFacultyCodes(ctx: Ctx) {
-  const denied = await requireFacultyManager(ctx);
+  const denied = await requireAdmin(ctx);
   if (denied) return denied;
   const body = await readJson(ctx.request);
   const name = cleanFacultyName(body.name);

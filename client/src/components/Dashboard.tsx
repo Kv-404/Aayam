@@ -11,6 +11,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { StudentNoticeBar } from "@/components/StudentNotice";
 import { TodayView } from "@/components/TodayView";
 import { WeeklyView } from "@/components/WeeklyView";
+import { Sheet } from "@/components/dashboard/Sheet";
 import { Header } from "@/components/dashboard/Header";
 import { HeaderStatus } from "@/components/dashboard/HeaderStatus";
 import { NavBar } from "@/components/dashboard/NavBar";
@@ -24,6 +25,8 @@ import { useAnyMenuOpen } from "@/lib/menuBackdrop";
 import { closeExamNotice, closeNotifyHint, snoozeAppPrompt } from "@/lib/prefs";
 import { formatClockTime } from "@/lib/time";
 import { unique } from "@/lib/view";
+
+const AdminTools = lazy(() => import("@/components/AdminTools").then((m) => ({ default: m.AdminTools })));
 
 const FacultyLoginModal = lazy(() => import("@/components/FacultyLoginModal").then((m) => ({ default: m.FacultyLoginModal })));
 
@@ -51,9 +54,11 @@ export function Dashboard(props: DashboardProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const menuOpen = useAnyMenuOpen();
 
-  function openOnly(which: "settings" | "search" | "switcher" | "shortcuts") {
+  function openOnly(which: "settings" | "search" | "switcher" | "shortcuts" | "admin") {
+    setAdminOpen(which === "admin");
     setSettingsOpen(which === "settings");
     setSearchOpen(which === "search");
     setSwitcherOpen((current) => (which === "switcher" ? !current : false));
@@ -73,7 +78,7 @@ export function Dashboard(props: DashboardProps) {
       nextDay: () => showing && view === "today" && navigateDay(1),
       help: () => showing && openOnly("shortcuts"),
     },
-    settingsOpen || shortcutsOpen || searchOpen || switcherOpen || state.loginModalOpen,
+    settingsOpen || shortcutsOpen || searchOpen || switcherOpen || adminOpen || state.loginModalOpen,
   );
 
   // A new view or day starts at its top. Runs before the phone week view scrolls itself to today.
@@ -310,6 +315,8 @@ export function Dashboard(props: DashboardProps) {
         settingsOpen={settingsOpen}
         onSettings={() => openOnly("settings")}
         onHome={() => onReset?.()}
+        onAdmin={role === "faculty" && state.isAdmin ? () => openOnly("admin") : undefined}
+        adminOpen={adminOpen}
       />
       {role === "student" ? <StudentNoticeBar notices={data.notices ?? []} optedIn={notifications.optedIn} /> : null}
       {state.examMode && !state.examNoticeClosed && (
@@ -416,6 +423,15 @@ export function Dashboard(props: DashboardProps) {
         onView={changeView}
         onSettings={() => (settingsOpen ? setSettingsOpen(false) : openOnly("settings"))}
       />
+      {role === "faculty" && state.isAdmin && (
+        <Sheet open={adminOpen} onClose={() => setAdminOpen(false)} title="Admin" testId="admin-sheet">
+          {adminOpen && (
+            <Suspense fallback={<p className="px-3 text-sm text-muted-foreground">Loading…</p>}>
+              <AdminTools />
+            </Suspense>
+          )}
+        </Sheet>
+      )}
       <SettingsSheet
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}

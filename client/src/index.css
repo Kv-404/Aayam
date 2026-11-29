@@ -137,20 +137,11 @@
   --ring: color-mix(in oklab, var(--base-foreground) 46%, var(--base));
   /* Field, switch-off and checkbox borders (>= 3:1 on card). --border stays for dividers. */
   --input: color-mix(in oklab, var(--base-foreground) 52%, var(--base));
-  /* Tonal subject container: oklch(L min(c, C) h) of the tone fill. */
-  --container-l: 0.32;
-  --container-c: 0.09;
-  --on-container-l: 0.93;
-  --on-container-c: 0.04;
 }
 
 [data-theme="light"] {
   --card: var(--base);
   --muted-foreground: color-mix(in oklab, var(--base-foreground) 64%, var(--base));
-  --container-l: 0.94;
-  --container-c: 0.06;
-  --on-container-l: 0.3;
-  --on-container-c: 0.1;
   --muted: color-mix(in oklab, var(--base-foreground) 4%, var(--base));
   --border: color-mix(in oklab, var(--base-foreground) 10%, var(--base));
   --danger-foreground: #fff;
@@ -208,17 +199,10 @@ html {
   transition: background-color 240ms ease, color 240ms ease, box-shadow 240ms ease;
 }
 
+/* Soft subject tint (16%) with normal text. The bar stays the full fill. */
 .cal-chip {
-  --cal-container: color-mix(in oklab, var(--cal) 16%, var(--background));
+  --cal-container: color-mix(in oklab, var(--cal) 16%, transparent);
   --cal-on-container: var(--foreground);
-}
-
-/* Tonal container from the tone's own hue and chroma. The bar stays the full fill. */
-@supports (color: oklch(from red l c h)) {
-  .cal-chip {
-    --cal-container: oklch(from var(--cal) var(--container-l) min(c, var(--container-c)) h);
-    --cal-on-container: oklch(from var(--cal) var(--on-container-l) min(c, var(--on-container-c)) h);
-  }
 }
 
 [data-colors="on"] .cal-chip {
@@ -230,7 +214,7 @@ html {
 }
 
 [data-colors="on"] .cal-chip .text-muted-foreground {
-  color: color-mix(in oklab, var(--cal-on-container) 80%, var(--cal-container));
+  color: color-mix(in oklab, var(--foreground) 84%, var(--cal));
 }
 
 [data-colors="on"] .cal-chip .class-faculty,

@@ -414,7 +414,7 @@ describe("edge routing", () => {
     assert.equal(allowed.headers.get("Access-Control-Allow-Credentials"), "true");
     const refused = await t.call("/api/auth/config", { headers: { Origin: "https://evil.example" } });
     assert.equal(refused.headers.get("Access-Control-Allow-Origin"), null);
-    const pre = await t.call("/api/admin/login", {
+    const pre = await t.call("/api/admin/notices", {
       method: "OPTIONS",
       headers: { Origin: "https://app.example", "Access-Control-Request-Headers": "content-type,x-aayam-admin" },
     });

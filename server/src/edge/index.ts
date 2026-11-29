@@ -1,5 +1,5 @@
 import { appPushRegister, appPushUnregister } from "./appPush.ts";
-import { adminLogin, adminLogout, adminNotices, adminPassword, adminSession, adminSettings, adminSheets, pushPublicKey, pushSubscribe } from "./admin.ts";
+import { adminNotices, adminSession, adminSettings, adminSheets, pushPublicKey, pushSubscribe } from "./admin.ts";
 import { authConfig, authGoogle, authLogout, authMe } from "./auth.ts";
 import { adminFacultyCodes, adminFacultyCodesList, authCode } from "./facultyCodes.ts";
 import { database, type Ctx, type Env, type ExecutionContextLike } from "./env.ts";
@@ -32,9 +32,6 @@ const routes: Record<string, Handler> = {
   "POST /api/auth/code": authCode,
   "POST /api/auth/logout": authLogout,
   "GET /api/admin/session": adminSession,
-  "POST /api/admin/login": adminLogin,
-  "POST /api/admin/logout": adminLogout,
-  "POST /api/admin/password": adminPassword,
   "POST /api/admin/sheets": adminSheets,
   "POST /api/admin/notices": adminNotices,
   "POST /api/admin/settings": adminSettings,

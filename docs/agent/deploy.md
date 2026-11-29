@@ -27,7 +27,7 @@ Do not move sheet parsing, JSON parsing of timetables, scrypt, or push fan-out i
 
 ## Secrets and vars
 
-Worker (`npx wrangler secret put <NAME>`): `AUTH_SECRET` (≥ 32 chars; signs faculty sessions and keys the admin hash), `GOOGLE_CLIENT_ID`, `ALLOWED_EMAIL_DOMAINS` (comma separated; `itm.edu` and `isu.ac.in` are always allowed), `ADMIN_PASSWORD` (≥ 12 chars; seeds the admin password), `GITHUB_TOKEN` (fine-grained PAT, this repo only, **Actions: read and write**; lets the Worker dispatch the sync job). Plain vars live in `wrangler.jsonc`: `COLLEGE_NAME`, `TIMEZONE`, `GITHUB_REPO`, `GITHUB_WORKFLOW`, optional `CLIENT_ORIGIN`.
+Worker (`npx wrangler secret put <NAME>`): `AUTH_SECRET` (≥ 32 chars; signs faculty sessions and keys code hashes), `GOOGLE_CLIENT_ID`, `ALLOWED_EMAIL_DOMAINS` (comma separated; `itm.edu` and `isu.ac.in` are always allowed), `GITHUB_TOKEN` (fine-grained PAT, this repo only, **Actions: read and write**; lets the Worker dispatch the sync job). Plain vars live in `wrangler.jsonc`: `COLLEGE_NAME`, `TIMEZONE`, `GITHUB_REPO`, `GITHUB_WORKFLOW`, optional `CLIENT_ORIGIN`.
 
 GitHub repo secrets (Settings → Secrets and variables → Actions): `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`.
 
@@ -48,7 +48,7 @@ Vite proxies `/api` to `:8787`. The job writes `wrangler dev`'s local D1 file (`
 
 1. **Cloudflare API token for CI**: dash.cloudflare.com → My Profile → API Tokens → Create Token → template **Edit Cloudflare Workers** → add permission **Account · D1 · Edit** → Zone Resources: `kv404.dev` → create. Put it in the GitHub secret `CLOUDFLARE_API_TOKEN`. Account id `8a94f3cbdca559e207f44875697856c2` → `CLOUDFLARE_ACCOUNT_ID`. D1 id above → `D1_DATABASE_ID`.
 2. **GitHub token for the Worker**: github.com → Settings → Developer settings → Fine-grained tokens → repository access *Only Kv-404/Aayam* → permission **Actions: Read and write** → expiry 1 year (calendar a renewal). Then `npx wrangler secret put GITHUB_TOKEN`.
-3. **Admin password**: `npx wrangler secret put ADMIN_PASSWORD`. The old Supabase hash was scrypt and cannot be checked within 10 ms, so the first login replaces it from this secret. After logging in once you may change it at `/admin`.
+3. **Admins**: Google faculty with `can_manage_faculty = 1` (see Operating). There is no admin password; an old `ADMIN_PASSWORD` secret can be deleted (`npx wrangler secret delete ADMIN_PASSWORD`).
 4. **Google sign-in**: Google Cloud Console → APIs & Services → Credentials → the OAuth web client → Authorized JavaScript origins must include `https://aayam.kv404.dev` (and `https://timetable.kv404.workers.dev` for testing).
 5. Push `main`. The deploy workflow ships and runs one sync.
 
@@ -89,16 +89,16 @@ Only once `aayam.kv404.dev` serves from Cloudflare and a sync has run:
 
 D1 `timetable_sheet_links` is the only source of sheet links (one row per course and batch; `migrations/0003_seed_sheet_links.sql` seeded the original workbooks). There are no `SPREADSHEET_*` env variables and no ids in code.
 
-An admin pastes the new link at `/admin`. The Worker checks the export is a public xlsx, upserts the row, and dispatches the job; the new sheet and the header's "Open sheet" link appear in about a minute.
+An admin pastes the new link in the Admin sheet (shield button on an admin's own timetable). The Worker checks the export is a public xlsx, upserts the row, and dispatches the job; the new sheet and the header's "Open sheet" link appear in about a minute.
 
-Without the admin page: `npx wrangler d1 execute timetable --remote --command "UPDATE timetable_sheet_links SET spreadsheet_id = '<id>', updated_at = '<iso>' WHERE course = 'BTech' AND batch = '2025-29'"`, then run the Sync timetable workflow. A batch with no row is skipped by the job. A new cohort also needs an entry in `COHORT_TEMPLATES` (`server/src/config.ts`) before the admin page lists it. A new sheet whose dates do not overlap the saved week is a fresh baseline (no events), and the outgoing week is kept in the D1 archive (not shown in the app).
+Without the Admin sheet: `npx wrangler d1 execute timetable --remote --command "UPDATE timetable_sheet_links SET spreadsheet_id = '<id>', updated_at = '<iso>' WHERE course = 'BTech' AND batch = '2025-29'"`, then run the Sync timetable workflow. A batch with no row is skipped by the job. A new cohort also needs an entry in `COHORT_TEMPLATES` (`server/src/config.ts`) before the Admin sheet lists it. A new sheet whose dates do not overlap the saved week is a fresh baseline (no events), and the outgoing week is kept in the D1 archive (not shown in the app).
 
 ## Operating
 
 - Force a refresh: Actions → Sync timetable → Run workflow, or the Refresh button in the app.
 - Watch it: `npx wrangler tail timetable` (Worker logs; observability is on at 20 % sampling); Actions run logs for the job (`[job] done in … ms …`).
 - Query D1: `npx wrangler d1 execute timetable --remote --command "SELECT key, length(body) FROM snapshots ORDER BY 2 DESC LIMIT 5"`.
-- Let a Google faculty manage visiting-faculty codes (the Visiting faculty panel at `/admin`): `npx wrangler d1 execute timetable --remote --command "UPDATE faculty_directory SET can_manage_faculty = 1 WHERE email = 'person@itm.edu' COLLATE NOCASE"` (`= 0` takes it away; read on every request, no redeploy). The admin password session can always manage codes.
+- Make a Google faculty an admin (the Admin sheet: sheet links, notices, exam time, visiting-faculty codes): `npx wrangler d1 execute timetable --remote --command "UPDATE faculty_directory SET can_manage_faculty = 1 WHERE email = 'person@itm.edu' COLLATE NOCASE"` (`= 0` takes it away; read on every request, no redeploy).
 - A schema change is a new `migrations/000N_*.sql`. Deploy applies it before the new Worker goes live, so keep migrations additive.
 
 ## Phone app releases

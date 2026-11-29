@@ -1,6 +1,6 @@
 import { fromD1, type D1Like, type SqlDb } from "../d1/sql.ts";
 
-/** Worker bindings and vars. Secrets: AUTH_SECRET, ADMIN_PASSWORD, GITHUB_TOKEN. */
+/** Worker bindings and vars. Secrets: AUTH_SECRET, GITHUB_TOKEN. */
 export interface Env {
   DB: D1Like;
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -9,7 +9,6 @@ export interface Env {
   GOOGLE_CLIENT_ID: string;
   ALLOWED_EMAIL_DOMAINS: string;
   /** Seeds `admin_password` when the table is empty. */
-  ADMIN_PASSWORD?: string;
   /** Fine-grained token with Actions: write on GITHUB_REPO. Without it a sync is only recorded. */
   GITHUB_TOKEN?: string;
   /** `owner/repo` */

@@ -35,9 +35,9 @@ Google Sheet ──xlsx──► sync job (GitHub Actions) ──► D1 ──�
 |---|---|
 | **Students** (no account) | Pick a batch, then a section. Day view on a phone, hour-grid week on a laptop. Change alerts, reminders 10 and 5 minutes before class, a calendar feed (`.ics`). |
 | **Faculty** (Google sign-in, college domains) | Opens on every lecture they teach, across all batches, on one grid. They can also open All classes, one whole batch, any cohort, or any teacher's week. |
-| **Visiting faculty** (name on the sheet + a 6-digit code) | The same as faculty, through "I have a 6-digit code" under the Google button. An admin, or a teacher they allow, makes, shares, resets or turns off the code at `/admin`. |
+| **Visiting faculty** (name on the sheet + a 6-digit code) | The same as faculty, through "I have a 6-digit code" under the Google button. An admin makes, shares, resets or turns off the code in the Admin sheet. |
 | **Coordinators** | The same, opening on the cohorts they own (My cohorts). |
-| **Admins** (`/admin`) | Repoint a batch to next week's sheet, post notices that expire on their own, edit and push them again, switch on exam time, manage visiting faculty codes. |
+| **Admins** (chosen faculty signed in with Google; Admin button on their timetable) | Repoint a batch to next week's sheet, post notices that expire on their own, edit and push them again, switch on exam time, manage visiting faculty codes. |
 
 ## Headline numbers
 
@@ -103,7 +103,7 @@ Full rules: [`docs/agent/sheet.md`](docs/agent/sheet.md).
           ▼
  ┌──────────────────────────────┐        ┌─────────────────────────────────┐
  │ Sync job · GitHub Actions    │ writes │ Cloudflare D1                   │
- │ download · parse · find      ├───────▶│ • sheet links (set at /admin)   │
+ │ download · parse · find      ├───────▶│ • sheet links (set by admins)   │
  │ changes · archive · prebuild │        │ • lecture archive + change log  │
  │ every API reply · send push  │        │ • prebuilt replies (snapshots)  │
  └──────────────▲───────────────┘        │ • faculty, admin, notices, push │
@@ -151,7 +151,7 @@ Every push to `main` is typechecked, tested, built, migrated (D1) and deployed b
 ## Project layout
 
 ```
-client/            React app: Dashboard, WeeklyView + TimeGrid, TodayView, Setup, AdminPage
+client/            React app: Dashboard, WeeklyView + TimeGrid, TodayView, Setup, AdminTools
 server/src/edge/   Cloudflare Worker: /api routes, auth, admin, push sign-up
 server/src/job/    sync job: pipeline, archive, snapshots, pushes
 server/src/services/  sheet download, parser, change detection

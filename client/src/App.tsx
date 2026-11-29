@@ -45,12 +45,14 @@ import { cohortToSlug, slugToCohort } from "@/lib/slug";
 // Pages a timetable visit never opens load on demand.
 const loadDashboard = () => import("@/components/Dashboard");
 const Dashboard = lazy(() => loadDashboard().then((m) => ({ default: m.Dashboard })));
-const AdminPage = lazy(() => import("@/components/AdminPage").then((m) => ({ default: m.AdminPage })));
 const AppAuthPage = lazy(() => import("@/components/AppAuthPage").then((m) => ({ default: m.AppAuthPage })));
 const PitchPage = lazy(() => import("@/components/PitchPage").then((m) => ({ default: m.PitchPage })));
 const PrivacyPolicy = lazy(() => import("@/components/PrivacyPolicy").then((m) => ({ default: m.PrivacyPolicy })));
 const TermsOfService = lazy(() => import("@/components/TermsOfService").then((m) => ({ default: m.TermsOfService })));
 const FacultyLoginModal = lazy(() => import("@/components/FacultyLoginModal").then((m) => ({ default: m.FacultyLoginModal })));
+
+// The old /admin page is gone: admins use the Admin button on their own timetable.
+if (typeof window !== "undefined" && /^\/admin\/?$/i.test(window.location.pathname)) window.history.replaceState(null, "", "/");
 
 /**
  * The data job runs every few minutes and a sync in progress lands within one or two. After a Refresh tap
@@ -75,7 +77,6 @@ function readScopeFromUrl(choices: CohortChoice[]): {
     p === "/privacy" ||
     p === "/privacy-policy" ||
     p === "/pitch" ||
-    p === "/admin" ||
     p === "/app-auth"
   ) {
     return null;
@@ -127,7 +128,6 @@ function pathRoute(pathname: string) {
   if (p === "/privacy" || p === "/privacy-policy") return "/privacy";
   if (p === "/terms" || p === "/terms-of-service") return "/terms";
   if (p === "/pitch") return "/pitch";
-  if (p === "/admin") return "/admin";
   if (p === "/app-auth") return "/app-auth";
   return "/";
 }
@@ -587,19 +587,6 @@ export function App() {
 
   if (route === "/app-auth") {
     return ["app-auth", <AppAuthPage />];
-  }
-
-  if (route === "/admin") {
-    return ["admin", (
-      <AdminPage
-        onHome={() => {
-          window.history.pushState(null, "", "/");
-          setConfigured(false);
-          setScope({});
-          setRoute("/");
-        }}
-      />
-    )];
   }
 
   const choices = query.data?.choices && query.data.choices.length > 0 ? query.data.choices : DEFAULT_COHORT_CHOICES;

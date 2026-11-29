@@ -86,6 +86,8 @@ export function useDashboardState({ data, now, theme, onReset, onScopeChange, sc
   const [cohort, setCohort] = useState(readStoredCohort);
   const [faculty, setFaculty] = useState(readStoredFaculty);
   const [authEmail, setAuthEmail] = useState<string | undefined>(() => readFacultyEmail() || undefined);
+  /** A Google faculty with `canManageFaculty`: gets the Admin button. Read from /me each visit. */
+  const [isAdmin, setIsAdmin] = useState(false);
   const [lens, setLens] = useState<FacultyLens | null>(() => readFacultyLens());
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [setupSeed, setSetupSeed] = useState(0);
@@ -113,7 +115,7 @@ export function useDashboardState({ data, now, theme, onReset, onScopeChange, sc
   const [examNoticeClosed, setExamNoticeClosed] = useState(readExamNoticeClosed);
   const [appPromptOpen, setAppPromptOpen] = useState(() => canOfferAndroidApp() && !readAppPromptSnoozed());
   const [fadeIn, setFadeIn] = useState(false);
-  // Admin toggle at /admin, read live with the bootstrap (no extra request).
+  // Admin toggle in the Admin sheet, read live with the bootstrap (no extra request).
   const examMode = data.examMode === true;
   useEffect(() => {
     if (examMode || !examNoticeClosed) return;
@@ -154,6 +156,7 @@ export function useDashboardState({ data, now, theme, onReset, onScopeChange, sc
       if (cancelled || auth.offline) return;
       if (auth.authenticated && auth.faculty) {
         setAuthEmail(auth.email);
+        setIsAdmin(Boolean(auth.canManageFaculty));
         saveFacultyEmail(auth.email ?? "");
         saveFacultyPreview(false);
         if (!readFacultyLens()) {
@@ -172,6 +175,7 @@ export function useDashboardState({ data, now, theme, onReset, onScopeChange, sc
         }
       } else {
         setAuthEmail(undefined);
+        setIsAdmin(false);
         setLens(null);
         const wasFaculty = readRole() === "faculty";
         clearFacultyBrowse();
@@ -512,6 +516,7 @@ export function useDashboardState({ data, now, theme, onReset, onScopeChange, sc
     role,
     faculty,
     authEmail,
+    isAdmin,
     loginModalOpen,
     setLoginModalOpen,
     setupSeed,
