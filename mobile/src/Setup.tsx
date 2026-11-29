@@ -22,7 +22,8 @@ export function Setup({
   resume,
 }: {
   choices: CohortChoice[];
-  onDone: (who: Who, token?: string) => void;
+  /** Faculty are already saved at sign-in; this only leaves setup (the look is saved as it changes). */
+  onDone: (who: Who) => void;
   /** Opened from the logo with a saved timetable: "Continue to …" goes back to it (site's home page). */
   resume?: { label: string; onPress: () => void };
 }) {
@@ -31,7 +32,7 @@ export function Setup({
   const [program, setProgram] = useState("");
   const [batch, setBatch] = useState("");
   const [student, setStudent] = useState<StudentPick | null>(null);
-  const [faculty, setFaculty] = useState<{ pick: FacultyPick; token: string } | null>(null);
+  const [faculty, setFaculty] = useState<FacultyPick | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,7 +50,7 @@ export function Setup({
             : step === "theme"
               ? student
                 ? `${programLabel(student.course)} · ${batchLabel(student.batch)} · ${cohortLabel(student.division)}`
-                : (faculty?.pick.faculty ?? "")
+                : (faculty?.faculty ?? "")
               : "";
 
   const back = () => {
@@ -65,8 +66,10 @@ export function Setup({
     setError(null);
     try {
       const result = await signInFaculty();
+      // Already saved: if Android drops the app now, it opens signed in.
       if (result) {
-        setFaculty({ pick: result.faculty, token: result.token });
+        setStudent(null);
+        setFaculty(result.faculty);
         setStep("theme");
       }
     } catch (err) {
@@ -78,7 +81,7 @@ export function Setup({
 
   const finish = () => {
     if (student) onDone({ role: "student", student });
-    else if (faculty) onDone({ role: "faculty", faculty: faculty.pick }, faculty.token);
+    else if (faculty) onDone({ role: "faculty", faculty });
   };
 
   return (
@@ -96,9 +99,10 @@ export function Setup({
             <>
               <ChoiceRow theme={theme} label="Student" onPress={() => setStep("program")} />
               <ChoiceRow theme={theme} label="Faculty" onPress={() => setStep("faculty")} />
-              {resume ? (
-                <Pressable onPress={resume.onPress} hitSlop={6} style={{ alignSelf: "flex-start", marginTop: 4 }}>
-                  <T style={{ color: theme.mutedFg, fontSize: 14 }}>Continue to {resume.label}</T>
+              {resume || faculty ? (
+                // A faculty sign-in here is already saved: Continue opens that timetable, not the old one.
+                <Pressable onPress={faculty ? () => onDone({ role: "faculty", faculty }) : resume?.onPress} hitSlop={6} style={{ alignSelf: "flex-start", marginTop: 4 }}>
+                  <T style={{ color: theme.mutedFg, fontSize: 14 }}>Continue to {faculty ? faculty.faculty : resume?.label}</T>
                 </Pressable>
               ) : null}
               <Pressable onPress={() => void WebBrowser.openBrowserAsync(EXAM_URL)} hitSlop={6} style={{ alignSelf: "flex-start", marginTop: 20 }}>

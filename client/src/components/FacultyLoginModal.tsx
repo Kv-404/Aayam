@@ -1,6 +1,7 @@
 import { coordinatorPreviews } from "@shared/coordinators";
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Lock, X } from "lucide-react";
+import { FacultyCodeForm } from "@/components/FacultyCodeForm";
 import { fetchGoogleClientId, loadGoogleScript, loginWithGoogleCredential } from "@/lib/auth";
 
 declare global {
@@ -39,7 +40,7 @@ export function FacultyLoginModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onSuccess: (faculty: string, email: string, canSeeAllFaculty?: boolean) => void;
+  onSuccess: (faculty: string, email: string) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -71,7 +72,7 @@ export function FacultyLoginModal({
             setLoading(true);
             setError(null);
             const result = await loginWithGoogleCredential(response.credential);
-            onSuccess(result.faculty, result.email, result.canSeeAllFaculty);
+            onSuccess(result.faculty, result.email);
             onClose();
           } catch (err: any) {
             setError(err.message || "Failed to sign in. Only authorized faculty are permitted.");
@@ -148,6 +149,16 @@ export function FacultyLoginModal({
               <div ref={buttonContainerRef} className="flex justify-center w-full" />
             )}
           </div>
+
+          {!loading && (
+            <FacultyCodeForm
+              className="mt-4"
+              onSignedIn={(result) => {
+                onSuccess(result.faculty, result.email);
+                onClose();
+              }}
+            />
+          )}
 
           {error && (
             <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-left text-xs text-red-500">

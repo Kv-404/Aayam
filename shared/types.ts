@@ -132,3 +132,24 @@ export interface DatabaseConnectionStatus {
   latencyMs?: number;
   error?: string;
 }
+
+/** `GET /api/auth/me`. `via: "code"` is a visiting-faculty code sign-in: `email` is "". */
+export interface AuthMeResponse {
+  authenticated: boolean;
+  email?: string;
+  faculty?: string;
+  canSeeAllFaculty?: boolean;
+  /** Read from `faculty_directory.can_manage_faculty` on each call. Google sessions only. */
+  canManageFaculty?: boolean;
+  via?: "google" | "code";
+}
+
+/** One visiting-faculty code user, as `/api/admin/faculty-codes` lists it. Never the code or its hash. */
+export interface FacultyCodeEntry {
+  name: string;
+  active: boolean;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt: string | null;
+}

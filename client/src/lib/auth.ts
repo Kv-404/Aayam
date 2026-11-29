@@ -6,6 +6,10 @@ export interface AuthState {
   email?: string;
   faculty?: string;
   canSeeAllFaculty?: boolean;
+  /** This Google faculty may manage visiting-faculty codes at /admin. */
+  canManageFaculty?: boolean;
+  /** `code`: a visiting-faculty code sign-in, with an empty email. */
+  via?: "google" | "code";
   /** The session check never reached the server. Keep the saved faculty sign-in. */
   offline?: boolean;
 }
@@ -51,6 +55,34 @@ export async function loginWithGoogleCredential(credential: string): Promise<{
   }
   if (typeof data.token === "string") saveFacultySession(data.token);
   return data;
+}
+
+export interface FacultySignIn {
+  ok: boolean;
+  email: string;
+  faculty: string;
+  canSeeAllFaculty?: boolean;
+  token: string;
+}
+
+/**
+ * POST /api/auth/code. Visiting faculty: the sheet name and a 6-digit code. Same answer as Google, with
+ * an empty email. `save: false` (the phone app hand-off page) keeps nothing in this browser.
+ */
+export async function requestCodeSession(name: string, code: string, options: { save?: boolean } = {}): Promise<FacultySignIn> {
+  const save = options.save !== false;
+  const res = await fetch(`${base}/api/auth/code`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: save ? "include" : "omit",
+    body: JSON.stringify({ name: name.trim(), code: code.trim() }),
+  });
+  const data = (await res.json().catch(() => ({}))) as Partial<FacultySignIn> & { error?: string };
+  if (!res.ok || !data.ok || typeof data.token !== "string" || !data.faculty) {
+    throw new Error(data.error || "That name and code do not match.");
+  }
+  if (save) saveFacultySession(data.token);
+  return { ok: true, email: data.email ?? "", faculty: data.faculty, canSeeAllFaculty: Boolean(data.canSeeAllFaculty), token: data.token };
 }
 
 /** Google's sign-in script is only needed on the teacher sign-in screen, so students never download it. */

@@ -46,8 +46,9 @@ describe("faculty session token", () => {
 describe("edge /api/auth/me and config", () => {
   it("reads the session from the cookie or a Bearer header", async () => {
     const t = makeEnv();
+    t.raw.prepare("INSERT INTO faculty_directory (email, faculty_name, is_active, can_see_all_faculty) VALUES (?, ?, 1, 1)").run("teacher@itm.edu", "Teacher");
     const token = legacyToken({ email: "teacher@itm.edu", faculty: "Teacher", canSeeAllFaculty: true, exp: Date.now() + week });
-    const expected = { authenticated: true, email: "teacher@itm.edu", faculty: "Teacher", canSeeAllFaculty: true };
+    const expected = { authenticated: true, email: "teacher@itm.edu", faculty: "Teacher", canSeeAllFaculty: true, canManageFaculty: false, via: "google" };
     const byCookie = await t.call("/api/auth/me", { headers: { Cookie: `other=1; timetable_faculty_session=${encodeURIComponent(token)}` } });
     assert.deepEqual(await byCookie.json(), expected);
     const byHeader = await t.call("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } });
@@ -57,6 +58,18 @@ describe("edge /api/auth/me and config", () => {
     assert.deepEqual(await both.json(), expected);
     assert.deepEqual(await (await t.call("/api/auth/me", { headers: { Authorization: "Bearer nope" } })).json(), { authenticated: false });
     assert.deepEqual(await (await t.call("/api/auth/me")).json(), { authenticated: false });
+  });
+
+  it("re-reads the directory: a deactivated or removed member is signed out, flags come from D1", async () => {
+    const t = makeEnv();
+    t.raw.prepare("INSERT INTO faculty_directory (email, faculty_name, is_active, can_see_all_faculty, can_manage_faculty) VALUES (?, ?, 1, 0, 1)").run("teacher@itm.edu", "Teacher");
+    const token = legacyToken({ email: "teacher@itm.edu", faculty: "Teacher", canSeeAllFaculty: true, exp: Date.now() + week });
+    const me = () => t.call("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json());
+    assert.deepEqual(await me(), { authenticated: true, email: "teacher@itm.edu", faculty: "Teacher", canSeeAllFaculty: false, canManageFaculty: true, via: "google" });
+    t.raw.prepare("UPDATE faculty_directory SET is_active = 0").run();
+    assert.deepEqual(await me(), { authenticated: false });
+    t.raw.prepare("DELETE FROM faculty_directory").run();
+    assert.deepEqual(await me(), { authenticated: false });
   });
 
   it("does not trust anything when AUTH_SECRET is too short", async () => {

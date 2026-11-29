@@ -4,15 +4,16 @@ import { coordinatorPreviews } from "@shared/coordinators";
 import { AlertCircle, ArrowRight, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ColorSwitch } from "@/components/ColorSwitch";
+import { FacultyCodeForm } from "@/components/FacultyCodeForm";
 import { MeetChoice } from "@/components/MeetLink";
 import { Input } from "@/components/ui/input";
 import { fetchGoogleClientId, loadGoogleScript, loginWithGoogleCredential } from "@/lib/auth";
 import { signInFacultyLens } from "@/lib/facultyView";
 import {
   readFacultyEmail,
+  readFacultySession,
   readStoredCohort,
   readStudentBatch,
-  saveCanSeeAllFaculty,
   saveCohort,
   saveFaculty,
   saveFacultyEmail,
@@ -83,7 +84,8 @@ export function Setup({
   const [program, setProgram] = useState(savedBatch?.course ?? "");
   const [year, setYear] = useState(savedBatch?.batch ?? "");
   const [picked, setPicked] = useState(savedBatch && saved ? saved.division : "");
-  const [name, setName] = useState(readFacultyEmail() && faculties.includes(faculty) ? faculty : "");
+  // A code sign-in has no email, so a saved session counts too.
+  const [name, setName] = useState((readFacultyEmail() || readFacultySession()) && faculties.includes(faculty) ? faculty : "");
   const [query, setQuery] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -120,9 +122,8 @@ export function Setup({
             const result = await loginWithGoogleCredential(response.credential);
             setAuthEmail(result.email);
             saveFacultyEmail(result.email);
-            saveCanSeeAllFaculty(Boolean(result.canSeeAllFaculty));
             saveFacultyPreview(false);
-            saveFacultyLens(signInFacultyLens(result.email, result.faculty, Boolean(result.canSeeAllFaculty)));
+            saveFacultyLens(signInFacultyLens(result.faculty));
             enterFaculty(result.faculty);
           } catch (err: any) {
             setAuthError(err.message || "Failed to sign in. Only authorized faculty are permitted.");
@@ -181,9 +182,8 @@ export function Setup({
 
   function pickFaculty(f: string) {
     saveFacultyEmail("");
-    saveCanSeeAllFaculty(false);
     saveFacultyPreview(false);
-    saveFacultyLens(signInFacultyLens("", f, false));
+    saveFacultyLens(signInFacultyLens(f));
     enterFaculty(f);
   }
 
@@ -406,6 +406,17 @@ export function Setup({
                     <span className="size-4 animate-spin rounded-full border-2 border-foreground border-t-transparent" />
                     <span>Verifying ITM faculty authorization...</span>
                   </div>
+                )}
+                {!authLoading && (
+                  <FacultyCodeForm
+                    onSignedIn={(result) => {
+                      setAuthEmail(null);
+                      saveFacultyEmail("");
+                      saveFacultyPreview(false);
+                      saveFacultyLens(signInFacultyLens(result.faculty));
+                      enterFaculty(result.faculty);
+                    }}
+                  />
                 )}
                 {authError && (
                   <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-left text-xs text-red-500 max-w-sm">

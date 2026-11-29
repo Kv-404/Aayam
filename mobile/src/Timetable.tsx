@@ -5,8 +5,8 @@ import { Bell, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, GraduationC
 import * as WebBrowser from "expo-web-browser";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { BootstrapResponse, ChangeEvent, PublicLecture } from "@shared/types.ts";
-import { cohortLabel, lectureInCohort } from "@shared/cohort.ts";
-import { changeMatchesFaculty, lectureMatchesFaculty } from "@shared/faculty.ts";
+import { cohortChoices, cohortLabel, lectureInCohort, type CohortChoice } from "@shared/cohort.ts";
+import { changeMatchesFaculty, lectureMatchesFaculty, listFacultyNames } from "@shared/faculty.ts";
 import { coordinatorChoices, findCoordinator } from "@shared/coordinators.ts";
 import { formatDetected, zonedNow } from "@web/time.ts";
 import { readView, saveView, type Who } from "./prefs";
@@ -23,8 +23,10 @@ import { refreshWidgets } from "./widgets/handler";
 const useLastTap = Platform.OS === "web" ? () => null : Notifications.useLastNotificationResponse;
 
 type Tab = "day" | "week" | "updates";
-type FacultyLens = "mine" | "cohorts" | "all";
-const lensLabel: Record<FacultyLens, string> = { mine: "My classes", cohorts: "My cohorts", all: "All classes" };
+/** Teacher views, same ids as the site's scope menu: own classes, All classes, a coordinator's cohorts, a batch, a cohort, a person. */
+type FacultyLens = "mine" | "all" | "cohorts" | `batch:${string}` | `cohort:${string}` | `faculty:${string}`;
+const lensLabel = { mine: "My classes", cohorts: "My cohorts", all: "All classes" } as const;
+const batchName = (course: string, batch: string) => `${course.trim().toLowerCase() === "btech" ? "B.Tech" : course} ${batch.replace("-", "–")}`;
 // The site's Now tag (emerald-500).
 const LIVE_GREEN = "#10b981";
 const EXAM_URL = "https://exam.somyacodes.in/";
@@ -77,12 +79,41 @@ export function Timetable({
 
   const faculty = who.role === "faculty" ? who.faculty : null;
 
-  // Teacher views, same as the site: own classes; a coordinator's cohorts; everything for can_see_all.
-  const coordinator = faculty ? findCoordinator(faculty.email, faculty.faculty) : undefined;
-  const lensOptions: FacultyLens[] = faculty ? ["mine", ...(coordinator ? (["cohorts"] as const) : []), ...(faculty.canSeeAll ? (["all"] as const) : [])] : [];
-  const [view, setView] = useState<FacultyLens>(faculty?.canSeeAll ? "all" : coordinator ? "cohorts" : "mine");
-  const wide = view !== "mine";
-  const myCohorts = useMemo(() => (coordinator ? coordinatorChoices(data.choices ?? [], coordinator) : []), [coordinator, data.choices]);
+  // Teacher views, same as the site: every teacher can open My classes, All classes, any batch, cohort or person.
+  // A coordinator also gets My cohorts and opens on it.
+  const coordinator = faculty ? findCoordinator(faculty.faculty) : undefined;
+  const allChoices = useMemo(() => (data.choices?.length ? data.choices : cohortChoices(data.lectures)), [data.choices, data.lectures]);
+  const facultyNames = useMemo(
+    () => (data.faculties?.length ? data.faculties : listFacultyNames(data.lectures.filter((lecture) => lecture.kind !== "break").map((lecture) => lecture.faculty))),
+    [data.faculties, data.lectures],
+  );
+  const lensOptions: FacultyLens[] = faculty ? ["mine", ...(coordinator ? (["cohorts"] as const) : []), "all"] : [];
+  const [view, setView] = useState<FacultyLens>(coordinator ? "cohorts" : "mine");
+  const [scopePane, setScopePane] = useState<"batches" | "faculty">("batches");
+  const myCohorts = useMemo(() => (coordinator ? coordinatorChoices(allChoices, coordinator) : []), [coordinator, allChoices]);
+  const pickedBatch = view.startsWith("batch:") ? view.slice("batch:".length).split("|") : null;
+  const batchGroup = useMemo(
+    () => (pickedBatch ? allChoices.filter((choice) => choice.course === pickedBatch[0] && choice.batch === pickedBatch[1]) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allChoices, view],
+  );
+  const pickedCohort = view.startsWith("cohort:") ? view.slice("cohort:".length) : "";
+  const cohortChoice = pickedCohort ? allChoices.find((choice) => choice.division === pickedCohort) : undefined;
+  const pickedFaculty = view.startsWith("faculty:") ? view.slice("faculty:".length) : "";
+  /** Several cohorts and teachers on one grid. */
+  const wide = view === "all" || view === "cohorts" || view.startsWith("batch:");
+  const batchGroups = useMemo(() => {
+    const groups = new Map<string, CohortChoice[]>();
+    for (const choice of allChoices) {
+      const key = `${choice.course}|${choice.batch}`;
+      groups.set(key, [...(groups.get(key) ?? []), choice]);
+    }
+    return [...groups.entries()];
+  }, [allChoices]);
+  const pickView = (next: FacultyLens) => {
+    setView(next);
+    setPanel("none");
+  };
 
   // Notifications: the switch, push registration once per signed-in person, and taps on alerts.
   const [notifyOn, setNotifyOn] = useState(false);
@@ -125,7 +156,8 @@ export function Timetable({
     showNotice(result.message ?? "Notifications on");
   };
 
-  const lens: CardLens = faculty ? (wide ? "all" : "faculty") : "student";
+  // One cohort names the teacher, like a student sees it. One person names the cohort, never their own name.
+  const lens: CardLens = !faculty || pickedCohort ? "student" : wide ? "all" : "faculty";
 
   const mine = useMemo(() => {
     let list: PublicLecture[];
@@ -136,12 +168,23 @@ export function Timetable({
       list = data.lectures.filter((lecture) => lecture.kind !== "break");
     } else if (view === "cohorts") {
       list = data.lectures.filter((lecture) => lecture.kind !== "break" && myCohorts.some((choice) => lectureInCohort(lecture, choice)));
+    } else if (pickedBatch) {
+      list = data.lectures.filter(
+        (lecture) =>
+          lecture.kind !== "break" &&
+          (batchGroup.some((choice) => lectureInCohort(lecture, choice)) || (lecture.course === pickedBatch[0] && lecture.batch === pickedBatch[1])),
+      );
+    } else if (pickedCohort) {
+      list = cohortChoice ? data.lectures.filter((lecture) => lectureInCohort(lecture, cohortChoice)) : data.lectures.filter((lecture) => lecture.division === pickedCohort);
+    } else if (pickedFaculty) {
+      list = data.lectures.filter((lecture) => lecture.kind !== "break" && lectureMatchesFaculty(lecture.faculty, pickedFaculty));
     } else {
       // Lunch and OFF rows carry no faculty, so they never show on a teacher's timetable.
       list = data.lectures.filter((lecture) => lecture.kind !== "break" && lectureMatchesFaculty(lecture.faculty, who.faculty.faculty));
     }
     return [...list].sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || a.startMinutes - b.startMinutes || a.division.localeCompare(b.division));
-  }, [data.lectures, data.choices, who, view, myCohorts]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.lectures, data.choices, who, view, myCohorts, batchGroup, cohortChoice]);
 
   const changes = useMemo(() => {
     if (who.role === "student") {
@@ -151,13 +194,15 @@ export function Timetable({
       return data.changes.filter((change) => !change.division || divisions.has(change.division));
     }
     if (view === "all") return data.changes;
-    if (view === "cohorts") {
-      const divisions = new Set(myCohorts.flatMap((choice) => [choice.division, ...choice.also]));
+    const group = view === "cohorts" ? myCohorts : pickedBatch ? batchGroup : cohortChoice ? [cohortChoice] : null;
+    if (group || pickedCohort) {
+      const divisions = new Set(group?.length ? group.flatMap((choice) => [choice.division, ...choice.also]) : [pickedCohort]);
       return data.changes.filter((change) => !change.division || divisions.has(change.division));
     }
     const ids = new Set(mine.map((lecture) => lecture.id));
-    return data.changes.filter((change) => changeMatchesFaculty(change, who.faculty.faculty, ids));
-  }, [data.changes, data.choices, who, view, myCohorts, mine]);
+    return data.changes.filter((change) => changeMatchesFaculty(change, pickedFaculty || who.faculty.faculty, ids));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.changes, data.choices, who, view, myCohorts, mine, batchGroup, cohortChoice]);
 
   // Reminders follow the person's own classes (not All classes), and re-plan after every refresh.
   const ownLectures = useMemo(
@@ -193,9 +238,29 @@ export function Timetable({
   const isLive = (lecture: PublicLecture) => !wide && lecture.date === now.iso && lecture.startMinutes <= now.minutes && now.minutes < lecture.endMinutes;
   const next = wide ? undefined : mine.find((lecture) => lecture.kind === "lecture" && lecture.displayStatus !== "cancelled" && !isOff(lecture) && stamp(lecture.date, lecture.endMinutes) > nowStamp);
 
-  const title = faculty ? lensLabel[view].replace("My classes", faculty.faculty) : cohortLabel(who.role === "student" ? who.student.division : "");
-  const subtitle = who.role === "student" ? `${who.student.course === "BTech" ? "B.Tech" : who.student.course} · ${who.student.batch.replace("-", "–")}` : faculty?.email ?? "";
-  const calendarScope = faculty ? { faculty: faculty.faculty } : { division: who.role === "student" ? who.student.division : undefined };
+  const title = !faculty
+    ? cohortLabel(who.role === "student" ? who.student.division : "")
+    : view === "mine"
+      ? faculty.faculty
+      : view === "all" || view === "cohorts"
+        ? lensLabel[view]
+        : pickedBatch
+          ? batchName(pickedBatch[0] ?? "", pickedBatch[1] ?? "")
+          : pickedCohort
+            ? cohortLabel(pickedCohort)
+            : pickedFaculty;
+  // A code sign-in has no email, so the line falls back to the badge alone.
+  const subtitle =
+    who.role === "student"
+      ? `${who.student.course === "BTech" ? "B.Tech" : who.student.course} · ${who.student.batch.replace("-", "–")}`
+      : faculty
+        ? [coordinator ? "Coordinator" : "Faculty", faculty.email.trim()].filter(Boolean).join(" · ")
+        : "";
+  const calendarScope = faculty
+    ? pickedCohort
+      ? { division: pickedCohort }
+      : { faculty: pickedFaculty || faculty.faculty }
+    : { division: who.role === "student" ? who.student.division : undefined };
 
   const icon = (Icon: typeof Search, onPress: () => void, label: string, active = false) => (
     <Pressable
@@ -300,17 +365,49 @@ export function Timetable({
         {panel === "scope" ? (
           <View style={[styles.menu, { backgroundColor: theme.card, borderColor: theme.border }]}>
             <T style={{ color: theme.mutedFg, fontSize: 12 }}>{subtitle}</T>
-            {lensOptions.length > 1 ? (
-              <Segment
-                label="Teacher view"
-                size="md"
-                value={view}
-                onChange={(value) => {
-                  setView(value);
-                  setPanel("none");
-                }}
-                items={lensOptions.map((value) => ({ value, label: lensLabel[value] }))}
-              />
+            {faculty ? (
+              <>
+                <Segment
+                  label="Browse"
+                  value={scopePane}
+                  onChange={setScopePane}
+                  items={[
+                    { value: "batches", label: `Batches (${allChoices.length})` },
+                    { value: "faculty", label: `Faculty (${facultyNames.length})` },
+                  ]}
+                />
+                <ScrollView style={{ maxHeight: 320 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                  {scopePane === "batches"
+                    ? [
+                        ["Classes", lensOptions.filter((value) => value !== "cohorts").map((value) => [value, lensLabel[value as keyof typeof lensLabel]] as const), []] as const,
+                        ...(myCohorts.length ? [["Your cohorts", [["cohorts", "All my cohorts"]] as const, myCohorts] as const] : []),
+                        ...batchGroups.map(
+                          ([key, group]) => [batchName(group[0]!.course, group[0]!.batch), [[`batch:${key}` as FacultyLens, "Whole batch"]] as const, group] as const,
+                        ),
+                      ].map(([heading, rows, group]) => (
+                        <View key={heading} style={{ marginBottom: 8 }}>
+                          <T w="medium" style={{ color: theme.mutedFg, fontSize: 11, letterSpacing: 0.6, paddingVertical: 4 }}>
+                            {heading.toUpperCase()}
+                          </T>
+                          {rows.map(([value, label]) => (
+                            <ScopeRow key={value} label={label} active={view === value} theme={theme} onPress={() => pickView(value)} />
+                          ))}
+                          {group.map((choice) => (
+                            <ScopeRow
+                              key={choice.division}
+                              label={cohortLabel(choice.division)}
+                              active={view === `cohort:${choice.division}`}
+                              theme={theme}
+                              onPress={() => pickView(`cohort:${choice.division}`)}
+                            />
+                          ))}
+                        </View>
+                      ))
+                    : facultyNames.map((name) => (
+                        <ScopeRow key={name} label={name} active={view === `faculty:${name}`} theme={theme} onPress={() => pickView(`faculty:${name}`)} />
+                      ))}
+                </ScrollView>
+              </>
             ) : null}
             <Pressable onPress={onLogout} style={{ paddingVertical: 6 }}>
               <T style={{ color: theme.fg, fontSize: 15 }}>{faculty ? "Sign out" : "Change cohort"}</T>
@@ -519,6 +616,22 @@ function DayList({
         )
       )}
     </View>
+  );
+}
+
+/** One row of the teacher scope list. */
+function ScopeRow({ label, active, theme, onPress }: { label: string; active: boolean; theme: Theme; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected: active }}
+      style={({ pressed }) => [{ paddingVertical: 8, paddingHorizontal: 8, borderRadius: 6 }, (pressed || active) && { backgroundColor: theme.muted }]}
+    >
+      <T w={active ? "medium" : undefined} style={{ color: theme.fg, fontSize: 14 }} lines={1}>
+        {label}
+      </T>
+    </Pressable>
   );
 }
 

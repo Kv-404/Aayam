@@ -1,3 +1,8 @@
+import type { FacultyCodeEntry } from "@shared/types";
+import { readFacultySession } from "@/lib/prefs";
+
+export type { FacultyCodeEntry };
+
 export interface AdminSheet {
   course: string;
   batch: string;
@@ -84,4 +89,38 @@ export function setAdminExamMode(examMode: boolean) {
 
 export function changeAdminPassword(current: string, next: string) {
   return send("/api/admin/password", { current, next });
+}
+
+// ---------------------------------------------------------------------------
+// Visiting-faculty codes. Allowed for the admin password session or a Google faculty with
+// `canManageFaculty`, whose saved session goes as a Bearer header.
+// ---------------------------------------------------------------------------
+
+async function sendFaculty(body?: unknown) {
+  const token = readFacultySession();
+  const headers: Record<string, string> = { "X-Aayam-Admin": "1" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const response = await fetch("/api/admin/faculty-codes", {
+    method: body === undefined ? "GET" : "POST",
+    credentials: "include",
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const payload = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string; codes?: FacultyCodeEntry[]; name?: string; code?: string };
+  if (!response.ok) throw new Error(payload.error || "That did not work.");
+  return { codes: payload.codes ?? [], name: payload.name ?? "", code: payload.code ?? "" };
+}
+
+export function fetchFacultyCodes() {
+  return sendFaculty().then((result) => result.codes);
+}
+
+/** New code, or a fresh one for an existing name (ends that person's old sessions). The code is shown once. */
+export function resetFacultyCode(name: string) {
+  return sendFaculty({ name });
+}
+
+export function deactivateFacultyCode(name: string) {
+  return sendFaculty({ name, deactivate: true });
 }

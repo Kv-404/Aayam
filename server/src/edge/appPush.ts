@@ -1,4 +1,4 @@
-import { sessionFromRequest } from "./auth.ts";
+import { activeFaculty, sessionFromRequest } from "./auth.ts";
 import type { Ctx } from "./env.ts";
 import { field, json, readJson } from "./http.ts";
 
@@ -20,7 +20,9 @@ export async function appPushRegister(ctx: Ctx) {
   let division = "";
   let faculty = "";
   if (role === "faculty") {
-    const session = await sessionFromRequest(ctx.env, ctx.request);
+    const signed = await sessionFromRequest(ctx.env, ctx.request);
+    // A code session ends when its code is reset or turned off, so it is checked against D1.
+    const session = signed?.via === "code" ? await activeFaculty(ctx) : signed;
     if (!session?.faculty) return json({ ok: false, error: "Sign in again." }, 401);
     faculty = session.faculty;
   } else {

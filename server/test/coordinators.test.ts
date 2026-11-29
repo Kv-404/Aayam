@@ -12,32 +12,39 @@ import { scopeForSavedFaculty } from "../../shared/facultySession.ts";
 describe("class coordinators", () => {
   it("matches each coordinator to the cohorts they were given", () => {
     const expect = [
-      ["harshitad@itm.edu", ["Andrew NG", "Sam Altman 2025"]],
-      ["kashmirat@itm.edu", ["Jerry Sanders", "Larry Page 2025"]],
-      ["avyoma@itm.edu", ["Jeff Bezos 2025", "Steve Jobs (AI/DS)", "Steve Jobs (Cyber-Sec)"]],
-      ["apekshap@itm.edu", ["Tim Cook", "Elon Musk 2024"]],
-      ["gauravd@itm.edu", ["Demis Hassabis 2025", "Jensen Huang 2024"]],
+      ["Ms. Harshita Deshmukh", ["Andrew NG", "Sam Altman 2025"]],
+      ["Kashmira Thakur", ["Jerry Sanders", "Larry Page 2025"]],
+      ["Dr. Vyoma Amravat", ["Jeff Bezos 2025", "Steve Jobs (AI/DS)", "Steve Jobs (Cyber-Sec)"]],
+      ["Apeksha Phapale", ["Tim Cook", "Elon Musk 2024"]],
+      ["Prof. Gaurav Deshmukh", ["Demis Hassabis 2025", "Jensen Huang 2024"]],
     ] as const;
 
-    for (const [email, divisions] of expect) {
-      const person = findCoordinator(email, "");
-      assert.ok(person, email);
+    for (const [name, divisions] of expect) {
+      const person = findCoordinator(name);
+      assert.ok(person, name);
       const owned = coordinatorChoices(DEFAULT_COHORT_CHOICES, person).map((choice) => choice.division);
       assert.deepEqual(owned, [...divisions]);
     }
   });
 
   it("matches Hardik by name when the directory adds a title", () => {
-    const person = findCoordinator("", "Mr. Hardik Kadam");
+    const person = findCoordinator("Mr. Hardik Kadam");
     assert.equal(person?.name, "Hardik Kadam");
     const owned = coordinatorChoices(DEFAULT_COHORT_CHOICES, person!).map((choice) => choice.division);
     assert.deepEqual(owned, ["Mark Zuckerberg"]);
   });
 
   it("does not treat another Deshmukh as Harshita", () => {
-    assert.equal(findCoordinator("gauravd@itm.edu", "Harshita Deshmukh")?.name, "Gaurav Deshmukh");
-    assert.equal(findCoordinator("", "Prof. Harshal"), undefined);
-    assert.equal(findCoordinator("student@itm.edu", "All faculty"), undefined);
+    assert.equal(findCoordinator("Harshita Deshmukh")?.name, "Harshita Deshmukh");
+    assert.equal(findCoordinator("Gaurav Deshmukh")?.name, "Gaurav Deshmukh");
+    assert.equal(findCoordinator("Prof. Harshal"), undefined);
+    assert.equal(findCoordinator("All faculty"), undefined);
+  });
+
+  it("matches by name only", () => {
+    assert.equal(findCoordinator("Prof. Amaan"), undefined);
+    assert.equal(findCoordinator("Kashmira Thakur")?.name, "Kashmira Thakur");
+    assert.equal(findCoordinator(""), undefined);
   });
 
   it("folds a year and a track into the assigned cohort", () => {
@@ -47,31 +54,22 @@ describe("class coordinators", () => {
     assert.equal(divisionMatchesAssigned("Jerry Sanders", "Tim Cook"), false);
   });
 
-  it("reopens a saved faculty sign-in instead of the public home page", () => {
+  it("reopens a saved faculty sign-in on every sheet instead of the public home page", () => {
     assert.deepEqual(
-      scopeForSavedFaculty({ token: "signed", role: "faculty", faculty: "Prof. Amaan", canSeeAll: false }),
-      { faculty: "Prof. Amaan" },
+      scopeForSavedFaculty({ token: "signed", role: "faculty", faculty: "Prof. Amaan" }),
+      { all: true, faculty: "Prof. Amaan" },
     );
     assert.deepEqual(
-      scopeForSavedFaculty({
-        token: "signed",
-        role: "faculty",
-        faculty: "Kashmira Thakur",
-        email: "kashmirat@itm.edu",
-        canSeeAll: false,
-      }),
+      scopeForSavedFaculty({ token: "signed", role: "faculty", faculty: "Kashmira Thakur" }),
       { all: true, faculty: "Kashmira Thakur" },
     );
-    assert.deepEqual(
-      scopeForSavedFaculty({ token: "signed", role: "faculty", faculty: "Karamveer", canSeeAll: true }),
-      { all: true, faculty: "Karamveer" },
-    );
-    assert.equal(scopeForSavedFaculty({ token: "", role: "faculty", faculty: "Prof. Amaan", canSeeAll: false }), null);
-    assert.equal(scopeForSavedFaculty({ token: "signed", role: "student", faculty: "Prof. Amaan", canSeeAll: false }), null);
+    assert.equal(scopeForSavedFaculty({ token: "", role: "faculty", faculty: "Prof. Amaan" }), null);
+    assert.equal(scopeForSavedFaculty({ token: "signed", role: "student", faculty: "Prof. Amaan" }), null);
   });
 
   it("resolves a local preview id", () => {
-    assert.equal(coordinatorPreview("kashmira")?.email, "kashmirat@itm.edu");
+    assert.equal(coordinatorPreview("kashmira")?.email, "kashmira@preview.local");
+    assert.equal(coordinatorPreview("kashmira@preview.local")?.name, "Kashmira Thakur");
     assert.equal(coordinatorPreview("all")?.canSeeAllFaculty, true);
     assert.equal(coordinatorPreview("nobody"), undefined);
   });

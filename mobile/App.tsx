@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, AppState, BackHandler, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import type { BootstrapResponse } from "@shared/types.ts";
 import { cohortLabel } from "@shared/cohort.ts";
-import { facultyMe, fetchBootstrap, requestSync } from "./src/api";
-import { clearWho, defaultLook, readLook, readSession, readWho, saveFaculty, saveLook, saveStudent, type Look, type Who } from "./src/prefs";
+import { consumeAuthUrl, facultyMe, fetchBootstrap, isSignInWaiting, requestSync } from "./src/api";
+import { clearWho, defaultLook, readLook, readSession, readWho, saveLook, saveStudent, type Look, type Who } from "./src/prefs";
 import { Setup } from "./src/Setup";
 import { Timetable } from "./src/Timetable";
 import { buildTheme, fonts, LookContext } from "./src/theme";
@@ -60,6 +60,9 @@ export default function App() {
     void checkForAppUpdate();
     void (async () => {
       setLookState(await readLook());
+      // Cold start from aayam://auth (Android killed the app while the browser was open):
+      // the check saves the faculty session, so readWho below opens their timetable.
+      await consumeAuthUrl(await Linking.getInitialURL().catch(() => null)).catch(() => null);
       let saved = await readWho();
       if (saved?.role === "faculty") {
         // A revoked or expired session sends the teacher back to sign-in. No network keeps them signed in.
@@ -100,15 +103,28 @@ export default function App() {
     };
   }, [load]);
 
-  const finishSetup = async (next: Who, token?: string) => {
+  const finishSetup = async (next: Who) => {
+    // Faculty were saved when sign-in was checked (src/api.ts consumeAuthUrl).
     if (next.role === "student") await saveStudent(next.student);
-    else if (token) await saveFaculty(next.faculty, token);
     whoRef.current = next;
     setWho(next);
     setHome(false);
     setData(null);
     void load(next);
   };
+
+  // aayam://auth while the app is running. If the Setup screen that opened the browser is still
+  // waiting, it takes the reply (theme step); otherwise go straight to the timetable.
+  useEffect(() => {
+    const sub = Linking.addEventListener("url", ({ url }) => {
+      void consumeAuthUrl(url)
+        .then((done) => {
+          if (done && !isSignInWaiting(done.state)) void finishSetup({ role: "faculty", faculty: done.faculty });
+        })
+        .catch(() => undefined);
+    });
+    return () => sub.remove();
+  }, []);
 
   // The logo opens the "I am" start screen, like the site's `onReset`: nothing saved is cleared,
   // and "Continue to …" (or Android back) returns to the saved timetable.
@@ -158,10 +174,10 @@ export default function App() {
       </View>
     );
   } else if (!who) {
-    body = <Setup choices={data.choices ?? []} onDone={(next, token) => void finishSetup(next, token)} />;
+    body = <Setup choices={data.choices ?? []} onDone={(next) => void finishSetup(next)} />;
   } else if (home) {
     const resume = who.role === "student" ? cohortLabel(who.student.division) : who.faculty.faculty;
-    body = <Setup choices={data.choices ?? []} resume={{ label: resume, onPress: () => setHome(false) }} onDone={(next, token) => void finishSetup(next, token)} />;
+    body = <Setup choices={data.choices ?? []} resume={{ label: resume, onPress: () => setHome(false) }} onDone={(next) => void finishSetup(next)} />;
   } else {
     body = <Timetable data={data} who={who} refreshing={refreshing} onRefresh={() => void refresh()} onLogout={() => void logout()} onHome={() => setHome(true)} />;
   }

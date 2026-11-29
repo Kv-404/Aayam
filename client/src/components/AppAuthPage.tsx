@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import { AayamIcon } from "@/components/AayamLogo";
+import { FacultyCodeForm } from "@/components/FacultyCodeForm";
 import { fetchGoogleClientId, loadGoogleScript } from "@/lib/auth";
 
 /** The only place a session is sent. Fixed, so this page cannot be used to send a token anywhere else. */
@@ -89,6 +90,10 @@ export function AppAuthPage() {
         <div className="mt-8 flex min-h-12 items-center">
           {loading ? <p className="text-sm text-muted-foreground">Signing you in…</p> : <div ref={buttonRef} />}
         </div>
+        {state && !loading ? (
+          // Same hand-off as Google: only the token goes back to the app, nothing is kept here.
+          <FacultyCodeForm className="mt-6" save={false} onSignedIn={(result) => backToApp(state, { token: result.token })} />
+        ) : null}
         {error ? (
           <div className="mt-4 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-soft p-3 text-xs text-danger">
             <AlertCircle className="mt-0.5 size-4 shrink-0" />

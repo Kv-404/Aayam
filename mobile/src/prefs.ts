@@ -9,6 +9,7 @@ const BATCH = "timetable-student-batch"; // JSON { course, batch }
 const SETUP = "timetable-setup";
 const FACULTY = "timetable-faculty";
 const FACULTY_EMAIL = "timetable-faculty-email";
+// Left by the removed "can see all" flag. Log out still clears it.
 const CAN_SEE_ALL = "timetable-can-see-all-faculty";
 const THEME = "timetable-theme";
 const COLORS = "timetable-colors";
@@ -19,6 +20,9 @@ const SEARCH = "timetable-search-history";
 const VIEW = "timetable-app-view";
 // The session token stays in the keychain, not AsyncStorage.
 const SESSION = "timetable-faculty-session";
+// Phone app only: the one-time `state` of a Google sign-in in progress. Survives Android killing the app.
+const PENDING_AUTH = "timetable-app-auth-state";
+const PENDING_AUTH_MS = 10 * 60 * 1000;
 
 export interface StudentPick {
   division: string;
@@ -29,7 +33,6 @@ export interface StudentPick {
 export interface FacultyPick {
   faculty: string;
   email: string;
-  canSeeAll: boolean;
 }
 
 export type Who = { role: "student"; student: StudentPick } | { role: "faculty"; faculty: FacultyPick };
@@ -45,14 +48,14 @@ export const defaultLook: Look = { theme: "dark", colors: true, bold: false, mee
 
 export async function readWho(): Promise<Who | null> {
   try {
-    const values = Object.fromEntries(await AsyncStorage.multiGet([SETUP, ROLE, COHORT, BATCH, FACULTY, FACULTY_EMAIL, CAN_SEE_ALL]));
+    const values = Object.fromEntries(await AsyncStorage.multiGet([SETUP, ROLE, COHORT, BATCH, FACULTY, FACULTY_EMAIL]));
     if (values[SETUP] !== "1") return null;
     if (values[ROLE] === "student" && values[COHORT] && values[BATCH]) {
       const { course, batch } = JSON.parse(values[BATCH]) as { course: string; batch: string };
       return { role: "student", student: { division: values[COHORT], course, batch } };
     }
     if (values[ROLE] === "faculty" && values[FACULTY] && (await readSession())) {
-      return { role: "faculty", faculty: { faculty: values[FACULTY], email: values[FACULTY_EMAIL] ?? "", canSeeAll: values[CAN_SEE_ALL] === "1" } };
+      return { role: "faculty", faculty: { faculty: values[FACULTY], email: values[FACULTY_EMAIL] ?? "" } };
     }
     return null;
   } catch {
@@ -75,7 +78,6 @@ export async function saveFaculty(pick: FacultyPick, token: string) {
     [ROLE, "faculty"],
     [FACULTY, pick.faculty],
     [FACULTY_EMAIL, pick.email],
-    [CAN_SEE_ALL, pick.canSeeAll ? "1" : "0"],
     [SETUP, "1"],
   ]);
 }
@@ -85,6 +87,30 @@ export async function readSession() {
     return await SecureStore.getItemAsync(SESSION);
   } catch {
     return null;
+  }
+}
+
+/** Remember the sign-in `state` before the browser opens. A newer sign-in replaces an older one. */
+export async function savePendingAuth(state: string) {
+  await SecureStore.setItemAsync(PENDING_AUTH, JSON.stringify({ state, createdAt: Date.now() }));
+}
+
+/**
+ * True once for the saved `state`, if it is under 10 min old; the saved state is then deleted.
+ * A link with another state leaves the pending sign-in alone.
+ */
+export async function takePendingAuth(state: string) {
+  try {
+    const raw = await SecureStore.getItemAsync(PENDING_AUTH);
+    if (!raw) return false;
+    const saved = JSON.parse(raw) as { state?: string; createdAt?: number };
+    const expired = !saved.createdAt || Date.now() - saved.createdAt > PENDING_AUTH_MS;
+    if (expired) await SecureStore.deleteItemAsync(PENDING_AUTH).catch(() => undefined);
+    if (expired || !state || saved.state !== state) return false;
+    await SecureStore.deleteItemAsync(PENDING_AUTH);
+    return true;
+  } catch {
+    return false;
   }
 }
 

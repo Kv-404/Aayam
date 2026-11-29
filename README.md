@@ -34,10 +34,10 @@ Google Sheet ──xlsx──► sync job (GitHub Actions) ──► D1 ──�
 | Who | What they get |
 |---|---|
 | **Students** (no account) | Pick a batch, then a section. Day view on a phone, hour-grid week on a laptop. Change alerts, reminders 10 and 5 minutes before class, a calendar feed (`.ics`). |
-| **Faculty** (Google sign-in, college domains) | Every lecture they teach, across all batches, on one grid. |
-| **Coordinators** | Every class in the cohorts they own, and any teacher's week. |
-| **Full access staff** | Every class, or one whole batch, as a board with one column per cohort. Any cohort, any teacher. |
-| **Admins** (`/admin`) | Repoint a batch to next week's sheet, post notices that expire on their own, edit and push them again, switch on exam time. |
+| **Faculty** (Google sign-in, college domains) | Opens on every lecture they teach, across all batches, on one grid. They can also open All classes, one whole batch, any cohort, or any teacher's week. |
+| **Visiting faculty** (name on the sheet + a 6-digit code) | The same as faculty. An admin, or a teacher they allow, makes, resets or turns off the code at `/admin`. |
+| **Coordinators** | The same, opening on the cohorts they own (My cohorts). |
+| **Admins** (`/admin`) | Repoint a batch to next week's sheet, post notices that expire on their own, edit and push them again, switch on exam time, manage visiting faculty codes. |
 
 ## Headline numbers
 
@@ -63,7 +63,7 @@ The picture at the top. An hour grid like a phone calendar. Classes are sized by
 
 ### All classes and whole batches
 
-Staff with full access see every cohort at once: a tab for each day, one column per cohort, grouped by batch. They can narrow it to one batch (say B.Tech 2025–29), one cohort, or one teacher. Hovering a card opens it in full: subject, teacher, room and time.
+Any signed-in teacher can see every cohort at once: a tab for each day, one column per cohort, grouped by batch. They can narrow it to one batch (say B.Tech 2025–29), one cohort, or one teacher. Hovering a card opens it in full: subject, teacher, room and time.
 
 <img src="docs/screenshots/all-classes.jpg" alt="All classes board: day tabs Mon to Sat, then one column per cohort with its batch, each card showing subject, teacher and room" width="100%">
 
@@ -165,7 +165,7 @@ mobile/            Android app (Expo): same /api, shared/ code, push and reminde
 
 ## Security
 
-The repo is public and holds no secrets. `.env*` and `.dev.vars` are git-ignored. Production secrets are Cloudflare Worker secrets and GitHub Actions secrets. The sheets are view-only, and the browser never gets a Google key. Faculty sessions are HMAC-signed `HttpOnly` cookies. Admin logins are rate-limited. Report security issues privately, as [SECURITY.md](SECURITY.md) says.
+The repo is public and holds no secrets. `.env*` and `.dev.vars` are git-ignored. Production secrets are Cloudflare Worker secrets and GitHub Actions secrets. The sheets are view-only, and the browser never gets a Google key. Faculty sessions are HMAC-signed `HttpOnly` cookies. Admin and code logins are rate-limited, and codes are stored only as keyed hashes. Report security issues privately, as [SECURITY.md](SECURITY.md) says.
 
 ## Contributing
 

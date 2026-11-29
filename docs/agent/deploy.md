@@ -98,6 +98,7 @@ Without the admin page: `npx wrangler d1 execute timetable --remote --command "U
 - Force a refresh: Actions → Sync timetable → Run workflow, or the Refresh button in the app.
 - Watch it: `npx wrangler tail timetable` (Worker logs; observability is on at 20 % sampling); Actions run logs for the job (`[job] done in … ms …`).
 - Query D1: `npx wrangler d1 execute timetable --remote --command "SELECT key, length(body) FROM snapshots ORDER BY 2 DESC LIMIT 5"`.
+- Let a Google faculty manage visiting-faculty codes (the Visiting faculty panel at `/admin`): `npx wrangler d1 execute timetable --remote --command "UPDATE faculty_directory SET can_manage_faculty = 1 WHERE email = 'person@itm.edu' COLLATE NOCASE"` (`= 0` takes it away; read on every request, no redeploy). The admin password session can always manage codes.
 - A schema change is a new `migrations/000N_*.sql`. Deploy applies it before the new Worker goes live, so keep migrations additive.
 
 ## Phone app releases

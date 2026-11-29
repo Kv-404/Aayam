@@ -102,7 +102,7 @@ async function createAdminSession(db: SqlDb, extra: Array<{ sql: string; params?
   return token;
 }
 
-async function adminSessionValid(db: SqlDb, token: string) {
+export async function adminSessionValid(db: SqlDb, token: string) {
   if (!token || token.length < 20 || token.length > 200) return false;
   const tokenHash = await sha256Hex(token);
   const rows = await db.all<{ expires_at: string }>("SELECT expires_at FROM admin_sessions WHERE token_hash = ?", [tokenHash]);
@@ -115,7 +115,7 @@ async function adminSessionValid(db: SqlDb, token: string) {
   return true;
 }
 
-const adminToken = (request: Request) => parseCookies(request.headers.get("Cookie"))[ADMIN_COOKIE] ?? "";
+export const adminToken = (request: Request) => parseCookies(request.headers.get("Cookie"))[ADMIN_COOKIE] ?? "";
 const adminCookie = (token: string, request: Request) => cookie(ADMIN_COOKIE, token, SESSION_SECONDS, "Strict", request);
 
 /** A signed-in admin, sent by the dashboard (which always adds `X-Aayam-Admin: 1`). Otherwise the error response. */

@@ -2,8 +2,7 @@ import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { BootstrapResponse } from "@shared/types.ts";
-import { findCoordinator } from "@shared/coordinators.ts";
-import type { FacultyPick, Who } from "./prefs";
+import { saveFaculty, savePendingAuth, takePendingAuth, type FacultyPick, type Who } from "./prefs";
 
 // Same API as the website. Sheet links live in D1; the app never sees them.
 export const API_BASE = (process.env.EXPO_PUBLIC_API_BASE ?? "https://aayam.kv404.dev").replace(/\/$/, "");
@@ -20,9 +19,8 @@ function scopeParams(who: Who | null) {
     params.set("course", who.student.course);
     params.set("batch", who.student.batch);
   } else if (who?.role === "faculty") {
-    // A coordinator or can_see_all teacher downloads everything; the app filters (site does the same).
-    if (who.faculty.canSeeAll || findCoordinator(who.faculty.email, who.faculty.faculty)) params.set("all", "1");
-    else params.set("faculty", who.faculty.faculty);
+    // Every signed-in teacher downloads all classes; the app filters to their own by default.
+    params.set("all", "1");
   }
   return params.toString();
 }
@@ -85,30 +83,97 @@ export async function requestSync(who: Who | null) {
 export async function facultyMe(token: string): Promise<FacultyPick | null> {
   const res = await fetch(`${API_BASE}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
   if (!res.ok) throw new Error("Could not check your sign-in.");
-  const data = (await res.json()) as { authenticated: boolean; email?: string; faculty?: string; canSeeAllFaculty?: boolean };
+  const data = (await res.json()) as { authenticated: boolean; email?: string; faculty?: string };
   if (!data.authenticated || !data.faculty) return null;
-  return { faculty: data.faculty, email: data.email ?? "", canSeeAll: Boolean(data.canSeeAllFaculty) };
+  return { faculty: data.faculty, email: data.email ?? "" };
 }
 
+export interface FacultySignIn {
+  token: string;
+  faculty: FacultyPick;
+  state: string;
+}
+
+// One check per `state`: the browser result and the deep link share it, so the token is used once.
+const consuming = new Map<string, Promise<FacultySignIn | null>>();
+const waiters = new Map<string, (job: Promise<FacultySignIn | null>) => void>();
+// States whose sign-in screen is still waiting in this run of the app.
+const waiting = new Set<string>();
+
+/** True while the Setup screen that started this sign-in is still waiting for it. */
+export const isSignInWaiting = (state: string) => waiting.has(state);
+
 /**
- * Faculty sign-in by browser handoff. The site page does the normal Google sign-in, then sends the
- * session to aayam://auth with the same `state` we passed, so a link from anywhere else is ignored.
+ * Handles `aayam://auth#state=…&token=…` from the browser result or from a deep link (Android may
+ * have killed the app while the browser was open). The state must match the one saved before the
+ * browser opened, under 10 min old, and is spent on first use. The session is saved right away.
+ * Returns null for a link that is not a sign-in reply, or not ours.
  */
-export async function signInFaculty(): Promise<{ token: string; faculty: FacultyPick } | null> {
-  const state = Crypto.randomUUID();
-  const url = `${API_BASE}/app-auth?state=${encodeURIComponent(state)}`;
-  const result = await WebBrowser.openAuthSessionAsync(url, AUTH_REDIRECT);
-  if (result.type !== "success") return null;
-  const fragment = result.url.split("#")[1] ?? "";
-  const params = new URLSearchParams(fragment);
-  if (params.get("state") !== state) throw new Error("Sign-in did not come back from Aayam. Try again.");
+export function consumeAuthUrl(url: string | null | undefined): Promise<FacultySignIn | null> {
+  if (!url || !url.startsWith(AUTH_REDIRECT)) return Promise.resolve(null);
+  const params = new URLSearchParams(url.split("#")[1] ?? "");
+  const state = params.get("state") ?? "";
+  if (!state) return Promise.resolve(null);
+  let job = consuming.get(state);
+  if (!job) {
+    job = verifySignIn(state, params);
+    consuming.set(state, job);
+    waiters.get(state)?.(job);
+  }
+  return job;
+}
+
+async function verifySignIn(state: string, params: URLSearchParams): Promise<FacultySignIn | null> {
+  if (!(await takePendingAuth(state))) return null;
   const error = params.get("error");
   if (error) throw new Error(error);
   const token = params.get("token");
   if (!token) throw new Error("Sign-in did not return a session.");
   const faculty = await facultyMe(token);
   if (!faculty) throw new Error("Sign-in was refused. Use an authorized faculty account.");
-  return { token, faculty };
+  await saveFaculty(faculty, token);
+  return { token, faculty, state };
+}
+
+/** Resolves with the deep-link check for `state` if it starts within `ms`, else null. */
+function lateReply(state: string, ms: number) {
+  const job = consuming.get(state);
+  if (job) return job;
+  return new Promise<FacultySignIn | null>((resolve) => {
+    const timer = setTimeout(() => {
+      waiters.delete(state);
+      resolve(null);
+    }, ms);
+    waiters.set(state, (next) => {
+      clearTimeout(timer);
+      waiters.delete(state);
+      resolve(next);
+    });
+  });
+}
+
+/**
+ * Faculty sign-in by browser handoff. The site page does the normal Google sign-in, then sends the
+ * session to aayam://auth with the same `state` we passed, so a link from anywhere else is ignored.
+ * The faculty session is saved as soon as it is checked.
+ */
+export async function signInFaculty(): Promise<FacultySignIn | null> {
+  const state = Crypto.randomUUID();
+  await savePendingAuth(state);
+  waiting.add(state);
+  try {
+    const url = `${API_BASE}/app-auth?state=${encodeURIComponent(state)}`;
+    const result = await WebBrowser.openAuthSessionAsync(url, AUTH_REDIRECT);
+    if (result.type === "success") {
+      const done = await consumeAuthUrl(result.url);
+      if (!done && !consuming.has(state)) throw new Error("Sign-in did not come back from Aayam. Try again.");
+      return done;
+    }
+    // Android can report "dismiss" before the aayam:// link arrives: give the link a moment.
+    return await lateReply(state, 2500);
+  } finally {
+    waiting.delete(state);
+  }
 }
 
 /** Calendar feed links, same as client/src/lib/calendar.ts but without window.location. */

@@ -1,6 +1,7 @@
 import { appPushRegister, appPushUnregister } from "./appPush.ts";
 import { adminLogin, adminLogout, adminNotices, adminPassword, adminSession, adminSettings, adminSheets, pushPublicKey, pushSubscribe } from "./admin.ts";
 import { authConfig, authGoogle, authLogout, authMe } from "./auth.ts";
+import { adminFacultyCodes, adminFacultyCodesList, authCode } from "./facultyCodes.ts";
 import { database, type Ctx, type Env, type ExecutionContextLike } from "./env.ts";
 import { allowedOrigins, errorJson, HttpError, preflight, withCors, withSecurityHeaders } from "./http.ts";
 import { bootstrap, calendar, changes, dbStatus, health } from "./read.ts";
@@ -28,6 +29,7 @@ const routes: Record<string, Handler> = {
   "GET /api/auth/config": authConfig,
   "GET /api/auth/me": authMe,
   "POST /api/auth/google": authGoogle,
+  "POST /api/auth/code": authCode,
   "POST /api/auth/logout": authLogout,
   "GET /api/admin/session": adminSession,
   "POST /api/admin/login": adminLogin,
@@ -36,6 +38,8 @@ const routes: Record<string, Handler> = {
   "POST /api/admin/sheets": adminSheets,
   "POST /api/admin/notices": adminNotices,
   "POST /api/admin/settings": adminSettings,
+  "GET /api/admin/faculty-codes": adminFacultyCodesList,
+  "POST /api/admin/faculty-codes": adminFacultyCodes,
   "GET /api/push/public-key": pushPublicKey,
   "POST /api/push/subscribe": pushSubscribe,
   "POST /api/push/app-register": appPushRegister,

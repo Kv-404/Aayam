@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cohortLabel, DEFAULT_COHORT_CHOICES, type CohortChoice } from "@shared/cohort";
-import { coordinatorPreview, findCoordinator } from "@shared/coordinators";
+import { coordinatorPreview } from "@shared/coordinators";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { HomePage } from "@/components/HomePage";
@@ -16,8 +16,6 @@ import {
   applyTheme,
   hasChosenRole,
   readCachedBootstrap,
-  readCanSeeAllFaculty,
-  readFacultyEmail,
   readFacultyLens,
   readRole,
   readSetup,
@@ -29,7 +27,6 @@ import {
   readStoredTheme,
   readStudentBatch,
   saveCachedBootstrap,
-  saveCanSeeAllFaculty,
   saveCohort,
   saveFaculty,
   saveFacultyEmail,
@@ -148,10 +145,9 @@ function bootPreview(): BootstrapScope | null {
   if (!id) return null;
   const person = coordinatorPreview(id);
   if (!person) return null;
-  const lens = signInFacultyLens(person.email, person.name, person.canSeeAllFaculty);
+  const lens = signInFacultyLens(person.name);
   saveFaculty(person.name);
   saveFacultyEmail(person.email);
-  saveCanSeeAllFaculty(person.canSeeAllFaculty);
   saveFacultyPreview(true);
   saveFacultyLens(lens);
   saveSetup({ role: "faculty", cohort: readStoredCohort(), faculty: person.name, theme: readStoredTheme() });
@@ -256,10 +252,9 @@ function useNow() {
   return now;
 }
 
-/** What a signed-in teacher reads: every sheet for a wide view, or every lecture under their name. */
+/** What a signed-in teacher reads: every sheet. The grid filters to the chosen lens on the client. */
 function facultyReadScope(name: string): BootstrapScope {
-  const wide = readCanSeeAllFaculty() || Boolean(findCoordinator(readFacultyEmail(), name));
-  return wide ? { all: true, faculty: name } : { faculty: name };
+  return { all: true, faculty: name };
 }
 
 /** A saved timetable visit fetches the grid code alongside the bootstrap request. The home page fetches it once idle. */
@@ -319,7 +314,7 @@ export function App() {
     if (urlScope) {
       if (urlScope.role === "faculty") {
         const stored = readStoredFaculty();
-        return readRole() === "faculty" && stored ? { faculty: stored } : {};
+        return readRole() === "faculty" && stored ? facultyReadScope(stored) : {};
       }
       if (urlScope.scope.division) {
         const matched = urlScope.matchedCohort ?? slugToCohort(urlScope.scope.division, DEFAULT_COHORT_CHOICES);
@@ -360,15 +355,12 @@ export function App() {
       const auth = await fetchCurrentAuth();
       if (cancel) return;
       if (auth.authenticated && auth.faculty) {
-        const allowed = Boolean(auth.canSeeAllFaculty);
         saveFaculty(auth.faculty);
         saveFacultyEmail(auth.email ?? "");
         saveRole("faculty");
-        saveCanSeeAllFaculty(allowed);
         saveFacultyPreview(false);
-        if (!readFacultyLens()) saveFacultyLens(signInFacultyLens(auth.email ?? "", auth.faculty, allowed));
-        const wide = allowed || Boolean(findCoordinator(auth.email, auth.faculty));
-        setScope(wide ? { all: true, faculty: auth.faculty } : { faculty: auth.faculty });
+        if (!readFacultyLens()) saveFacultyLens(signInFacultyLens(auth.faculty));
+        setScope(facultyReadScope(auth.faculty));
         setConfigured(true);
       }
       setSessionGate("open");
@@ -694,21 +686,18 @@ export function App() {
             <FacultyLoginModal
               open={facultyModalOpen}
               onClose={() => setFacultyModalOpen(false)}
-              onSuccess={(fac, email, allFac) => {
-                const allowed = Boolean(allFac);
-                const lens = signInFacultyLens(email, fac, allowed);
+              onSuccess={(fac, email) => {
+                const lens = signInFacultyLens(fac);
                 saveFaculty(fac);
                 saveFacultyEmail(email);
                 saveRole("faculty");
-                saveCanSeeAllFaculty(allowed);
                 saveFacultyPreview(false);
                 saveFacultyLens(lens);
                 setFacultyModalOpen(false);
-                const wide = allowed || Boolean(findCoordinator(email, fac));
                 if (typeof window !== "undefined") {
                   window.history.pushState(null, "", keepPreview(`/?faculty=${encodeURIComponent(fac)}`));
                 }
-                setScope(wide ? { all: true, faculty: fac } : { faculty: fac });
+                setScope(facultyReadScope(fac));
                 setConfigured(true);
               }}
             />

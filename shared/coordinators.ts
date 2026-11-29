@@ -4,21 +4,17 @@ import { personMatch } from "./faculty.ts";
 /** One class coordinator and the cohorts they own. Years and tracks are matched, not stored. */
 export interface Coordinator {
   name: string;
-  email: string;
   cohorts: string[];
 }
 
-/**
- * Class coordinators. Hardik Kadam owns Mark Zuckerberg; his college email
- * was not in the list, so he matches by name until an email is added.
- */
+/** Class coordinators, matched by their directory name. The repo is public: no staff emails here. */
 export const COORDINATORS: Coordinator[] = [
-  { name: "Harshita Deshmukh", email: "harshitad@itm.edu", cohorts: ["Andrew NG", "Sam Altman"] },
-  { name: "Kashmira Thakur", email: "kashmirat@itm.edu", cohorts: ["Jerry Sanders", "Larry Page"] },
-  { name: "Vyoma Amravat", email: "avyoma@itm.edu", cohorts: ["Jeff Bezos", "Steve Jobs"] },
-  { name: "Apeksha Phapale", email: "apekshap@itm.edu", cohorts: ["Tim Cook", "Elon Musk"] },
-  { name: "Gaurav Deshmukh", email: "gauravd@itm.edu", cohorts: ["Demis Hassabis", "Jensen Huang"] },
-  { name: "Hardik Kadam", email: "", cohorts: ["Mark Zuckerberg"] },
+  { name: "Harshita Deshmukh", cohorts: ["Andrew NG", "Sam Altman"] },
+  { name: "Kashmira Thakur", cohorts: ["Jerry Sanders", "Larry Page"] },
+  { name: "Vyoma Amravat", cohorts: ["Jeff Bezos", "Steve Jobs"] },
+  { name: "Apeksha Phapale", cohorts: ["Tim Cook", "Elon Musk"] },
+  { name: "Gaurav Deshmukh", cohorts: ["Demis Hassabis", "Jensen Huang"] },
+  { name: "Hardik Kadam", cohorts: ["Mark Zuckerberg"] },
 ];
 
 const titles = new Set(["mr", "ms", "mrs", "dr", "prof", "sir", "mam", "maam"]);
@@ -42,12 +38,8 @@ export function coordinatorNamesMatch(a: string, b: string) {
   return shorter.every((word) => longer.includes(word));
 }
 
-export function findCoordinator(email?: string, facultyName?: string) {
-  const mail = email?.trim().toLowerCase();
-  if (mail) {
-    const byEmail = COORDINATORS.find((person) => person.email && person.email.toLowerCase() === mail);
-    if (byEmail) return byEmail;
-  }
+/** Coordinators match by name only. */
+export function findCoordinator(facultyName?: string) {
   const name = facultyName?.trim();
   if (!name) return undefined;
   const lowered = name.toLowerCase();
@@ -78,7 +70,7 @@ export function coordinatorPreviews(): CoordinatorPreview[] {
     ...COORDINATORS.map((person) => ({
       id: person.name.split(" ")[0]?.toLowerCase() ?? person.name,
       name: person.name,
-      email: person.email || `${person.name.split(" ")[0]?.toLowerCase()}@preview.local`,
+      email: `${person.name.split(" ")[0]?.toLowerCase()}@preview.local`,
       canSeeAllFaculty: false,
     })),
     { id: "all", name: "All faculty", email: "all-faculty@preview.local", canSeeAllFaculty: true },

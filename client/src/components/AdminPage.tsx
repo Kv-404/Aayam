@@ -1,7 +1,13 @@
-import { useEffect, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Check, Copy } from "lucide-react";
+import { fetchBootstrap } from "@/lib/api";
+import { fetchCurrentAuth } from "@/lib/auth";
 import {
   changeAdminPassword,
+  deactivateFacultyCode,
+  fetchFacultyCodes,
+  resetFacultyCode,
+  type FacultyCodeEntry,
   fetchAdminSession,
   loginAdmin,
   logoutAdmin,
@@ -28,9 +34,170 @@ function batchLabel(batch: string) {
   return batch.replace("-", "–");
 }
 
+/** Sheet names that look like visiting faculty ("VF1", "Ms. Rao (VF)") come first in the name list. */
+function looksVisiting(name: string) {
+  return /^vf\s*\d*\b/i.test(name.trim()) || /\(vf\)/i.test(name);
+}
+
+function shortDate(value: string | null) {
+  if (!value) return "Never";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Never" : date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** Visiting faculty codes: add a name, reset (shows the new code once), deactivate. */
+function FacultyCodesPanel() {
+  const [codes, setCodes] = useState<FacultyCodeEntry[]>([]);
+  const [known, setKnown] = useState<string[]>([]);
+  const [draft, setDraft] = useState("");
+  const [shown, setShown] = useState<{ name: string; code: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    void fetchFacultyCodes()
+      .then(setCodes)
+      .catch((err) => setError(err instanceof Error ? err.message : "Faculty codes could not be loaded."));
+    // Names from the published timetable, for the suggestion list. Optional: free text works without it.
+    void fetchBootstrap()
+      .then((boot) => setKnown(boot.faculties ?? []))
+      .catch(() => undefined);
+  }, []);
+
+  const suggestions = useMemo(() => {
+    const taken = new Set(codes.map((item) => item.name.toLowerCase()));
+    const free = known.filter((name) => !taken.has(name.toLowerCase()));
+    return [...free.filter(looksVisiting), ...free.filter((name) => !looksVisiting(name))];
+  }, [codes, known]);
+
+  async function reset(name: string, existing: boolean) {
+    if (existing && !window.confirm(`Make a new code for ${name}? The old code stops working and they are signed out.`)) return;
+    setError("");
+    setBusy(`reset-${name}`);
+    try {
+      const result = await resetFacultyCode(name);
+      setCodes(result.codes);
+      setShown({ name: result.name || name, code: result.code });
+      setCopied(false);
+      if (!existing) setDraft("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The code could not be saved.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function deactivate(name: string) {
+    if (!window.confirm(`Turn off the code for ${name}? They are signed out everywhere.`)) return;
+    setError("");
+    setBusy(`off-${name}`);
+    try {
+      const result = await deactivateFacultyCode(name);
+      setCodes(result.codes);
+      if (shown?.name.toLowerCase() === name.toLowerCase()) setShown(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The code could not be turned off.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function copyCode() {
+    if (!shown) return;
+    try {
+      await navigator.clipboard.writeText(shown.code);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  const draftName = draft.trim();
+  const draftExists = codes.some((item) => item.name.toLowerCase() === draftName.toLowerCase());
+
+  return (
+    <section className="grid gap-3" data-testid="faculty-codes">
+      <h2 className="text-lg font-medium tracking-tight">Visiting faculty</h2>
+      <p className="text-sm text-muted-foreground">
+        Faculty without a college email sign in with their name on the sheet and a 6-digit code. The code is shown once.
+      </p>
+
+      {shown ? (
+        <div className="grid gap-2 rounded-2xl border border-foreground p-4" role="status">
+          <p className="text-sm">Code for <span className="font-medium">{shown.name}</span></p>
+          <div className="flex items-center gap-3">
+            <span className="font-mono text-2xl tracking-[0.3em]">{shown.code}</span>
+            <button type="button" onClick={() => void copyCode()} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs hover:bg-muted">
+              {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </div>
+          <p className="text-xs text-muted-foreground">Write it down or send it now. It cannot be shown again; reset to make a new one.</p>
+          <button type="button" onClick={() => setShown(null)} className="justify-self-start text-xs text-muted-foreground hover:text-foreground">
+            Done
+          </button>
+        </div>
+      ) : null}
+
+      <form
+        className="flex gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (draftName) void reset(draftName, draftExists);
+        }}
+      >
+        <input
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          list="faculty-code-names"
+          placeholder="Name on the sheet, e.g. VF1"
+          aria-label="Visiting faculty name"
+          maxLength={80}
+          className="min-w-0 flex-1 rounded-xl border border-border bg-transparent px-3 py-2.5 text-sm outline-none focus:border-foreground"
+        />
+        <datalist id="faculty-code-names">
+          {suggestions.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
+        <button type="submit" disabled={!draftName || busy !== ""} className="rounded-lg bg-foreground px-3 py-2 text-sm text-background disabled:opacity-40">
+          {draftExists ? "Reset code" : "Add"}
+        </button>
+      </form>
+
+      {codes.length > 0 ? (
+        <ul className="grid gap-2">
+          {codes.map((item) => (
+            <li key={item.name} className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border px-3 py-2 text-sm ${item.active ? "" : "opacity-60"}`}>
+              <span className="font-medium">{item.name}</span>
+              <span className="text-xs text-muted-foreground">{item.active ? `Last sign-in: ${shortDate(item.lastLoginAt)}` : "Off"}</span>
+              <span className="ml-auto flex gap-3 text-xs text-muted-foreground">
+                <button type="button" onClick={() => void reset(item.name, true)} disabled={busy !== ""} className="hover:text-foreground disabled:opacity-40">
+                  {item.active ? "Reset code" : "Turn on with new code"}
+                </button>
+                {item.active ? (
+                  <button type="button" onClick={() => void deactivate(item.name)} disabled={busy !== ""} className="text-danger hover:underline disabled:opacity-40">
+                    Deactivate
+                  </button>
+                ) : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">No codes yet.</p>
+      )}
+      {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
+    </section>
+  );
+}
+
 export function AdminPage({ onHome }: { onHome: () => void }) {
   const [ready, setReady] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+  /** A Google faculty allowed to manage visiting-faculty codes, without the admin password. */
+  const [manager, setManager] = useState("");
   const [password, setPassword] = useState("");
   const [sheets, setSheets] = useState<AdminSheet[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -49,7 +216,8 @@ export function AdminPage({ onHome }: { onHome: () => void }) {
   const [busy, setBusy] = useState("");
 
   async function load() {
-    const session = await fetchAdminSession();
+    const [session, auth] = await Promise.all([fetchAdminSession(), fetchCurrentAuth()]);
+    setManager(auth.authenticated && auth.canManageFaculty ? auth.faculty || "Faculty" : "");
     setSignedIn(session.signedIn);
     setSheets(session.sheets);
     setNotices(session.notices);
@@ -221,6 +389,14 @@ export function AdminPage({ onHome }: { onHome: () => void }) {
 
       {!ready ? <p className="mt-6 text-sm text-muted-foreground">Checking the session…</p> : null}
 
+      {ready && !signedIn && manager ? (
+        <div className="mt-8 grid gap-4">
+          <p className="text-sm text-muted-foreground">Signed in as {manager}. You can manage visiting faculty codes.</p>
+          <FacultyCodesPanel />
+          <p className="text-xs text-muted-foreground">Sheet links and notices need the admin password.</p>
+        </div>
+      ) : null}
+
       {ready && !signedIn ? (
         <form
           className="mt-8 grid gap-3"
@@ -265,6 +441,8 @@ export function AdminPage({ onHome }: { onHome: () => void }) {
               <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${examMode ? "left-6" : "left-1"}`} />
             </button>
           </section>
+
+          <FacultyCodesPanel />
 
           <section className="grid gap-3">
             <h2 className="text-lg font-medium tracking-tight">Sheet links</h2>

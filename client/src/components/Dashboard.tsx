@@ -1,7 +1,6 @@
 import type { BootstrapResponse, ChangeEvent, PublicLecture, SheetLink } from "@shared/types";
 import { SiteFooter } from "@/components/SiteFooter";
 import { cohortChoices, cohortLabel, lectureInCohort, type CohortChoice } from "@shared/cohort";
-import { findCoordinator } from "@shared/coordinators";
 import { changeMatchesFaculty, listFacultyNames } from "@shared/faculty";
 import { Bell, CalendarPlus, Check, ChevronDown, Download, FileSpreadsheet, GraduationCap, LogOut, RefreshCw, Settings, Smartphone, X } from "lucide-react";
 import { ANDROID_APP_URL, canOfferAndroidApp } from "@/lib/appPrompt";
@@ -23,7 +22,7 @@ import { useLectureReminders } from "@/hooks/useLectureReminders";
 import { appleWeekCalendarUrl, calendarFeedUrl, googleWeekCalendarUrl, outlookWeekCalendarUrl } from "@/lib/calendar";
 import { lensFromScopeId, resolveFacultyView, signInFacultyLens } from "@/lib/facultyView";
 import { useAnyMenuOpen, useMenuBackdrop } from "@/lib/menuBackdrop";
-import { clearFacultyBrowse, clearStudentAuth, closeExamNotice, closeNotifyHint, reopenExamNotice, hasChosenRole, readAppPromptSnoozed, readCanSeeAllFaculty, readDeviceFacultySession, readExamNoticeClosed, readFacultyEmail, readFacultySession, readFacultyLens, readFacultyPreview, readNotifyHintClosed, readRole, readSetup, readStoredCohort, readStoredFaculty, readStudentBatch, saveCanSeeAllFaculty, saveCohort, saveFaculty, saveFacultyEmail, saveFacultyLens, saveFacultyPreview, saveSetup, snoozeAppPrompt, themes, type FacultyLens, type MeetAction, type ThemeId, type ViewerRole } from "@/lib/prefs";
+import { clearFacultyBrowse, clearStudentAuth, closeExamNotice, closeNotifyHint, reopenExamNotice, hasChosenRole, readAppPromptSnoozed, readDeviceFacultySession, readExamNoticeClosed, readFacultyEmail, readFacultySession, readFacultyLens, readFacultyPreview, readNotifyHintClosed, readRole, readSetup, readStoredCohort, readStoredFaculty, readStudentBatch, saveCohort, saveFaculty, saveFacultyEmail, saveFacultyLens, saveFacultyPreview, saveSetup, snoozeAppPrompt, themes, type FacultyLens, type MeetAction, type ThemeId, type ViewerRole } from "@/lib/prefs";
 import { ColorEditor } from "@/components/ColorEditor";
 import { ColorSwitch } from "@/components/ColorSwitch";
 import { formatClockTime, formatCompactRange, zonedNow } from "@/lib/time";
@@ -87,7 +86,6 @@ export function Dashboard({
   const [role, setRole] = useState<ViewerRole>(readRole);
   const [cohort, setCohort] = useState(readStoredCohort);
   const [faculty, setFaculty] = useState(readStoredFaculty);
-  const [canSeeAll, setCanSeeAll] = useState(() => readCanSeeAllFaculty());
   const [authEmail, setAuthEmail] = useState<string | undefined>(() => readFacultyEmail() || undefined);
   const [lens, setLens] = useState<FacultyLens | null>(() => readFacultyLens());
   const [loginModalOpen, setLoginModalOpen] = useState(false);
@@ -142,15 +140,12 @@ export function Dashboard({
     choices,
     facultyNames,
     signedInName: faculty,
-    email: authEmail,
-    canSeeAll,
     lens,
   });
   const selectedFaculty = board.signedInName;
   useEffect(() => {
     if (import.meta.env.DEV && readFacultyPreview()) {
       setAuthEmail(readFacultyEmail() || undefined);
-      setCanSeeAll(readCanSeeAllFaculty());
       setLens(readFacultyLens());
       return;
     }
@@ -162,12 +157,9 @@ export function Dashboard({
       if (auth.authenticated && auth.faculty) {
         setAuthEmail(auth.email);
         saveFacultyEmail(auth.email ?? "");
-        const hasAll = Boolean(auth.canSeeAllFaculty);
-        setCanSeeAll(hasAll);
-        saveCanSeeAllFaculty(hasAll);
         saveFacultyPreview(false);
         if (!readFacultyLens()) {
-          const next = signInFacultyLens(auth.email ?? "", auth.faculty, hasAll);
+          const next = signInFacultyLens(auth.faculty);
           saveFacultyLens(next);
           setLens(next);
         }
@@ -182,7 +174,6 @@ export function Dashboard({
         }
       } else {
         setAuthEmail(undefined);
-        setCanSeeAll(false);
         setLens(null);
         const wasFaculty = readRole() === "faculty";
         clearFacultyBrowse();
@@ -195,10 +186,10 @@ export function Dashboard({
   }, []);
 
   useEffect(() => {
-    // A wide view filters every year on the client, so any narrower download would hide lectures.
-    if (role !== "faculty" || !board.wide || !selectedFaculty || scopeAll) return;
+    // Every teacher's view filters every sheet on the client, so any narrower download would hide lectures.
+    if (role !== "faculty" || !selectedFaculty || scopeAll) return;
     onScopeChange?.({ all: true, faculty: selectedFaculty });
-  }, [role, board.wide, selectedFaculty, scopeAll]);
+  }, [role, selectedFaculty, scopeAll]);
 
   useEffect(() => {
     const nextRole = readRole();
@@ -394,14 +385,11 @@ export function Dashboard({
     }));
   }
 
-  function handleFacultyLoginSuccess(facultyName: string, email: string, canSeeAllFaculty?: boolean) {
-    const isAllAccess = Boolean(canSeeAllFaculty);
-    const nextLens = signInFacultyLens(email, facultyName, isAllAccess);
-    setAuthEmail(email);
-    setCanSeeAll(isAllAccess);
+  function handleFacultyLoginSuccess(facultyName: string, email: string) {
+    const nextLens = signInFacultyLens(facultyName);
+    setAuthEmail(email || undefined);
     setLens(nextLens);
     saveFacultyEmail(email);
-    saveCanSeeAllFaculty(isAllAccess);
     saveFacultyPreview(false);
     saveFacultyLens(nextLens);
     setRole("faculty");
@@ -409,8 +397,7 @@ export function Dashboard({
     setFaculty(facultyName);
     saveFaculty(facultyName);
     saveSetup({ role: "faculty", cohort: selected, faculty: facultyName, theme });
-    const person = findCoordinator(email, facultyName);
-    onScopeChange?.(isAllAccess || person ? { all: true, faculty: facultyName } : { faculty: facultyName });
+    onScopeChange?.({ all: true, faculty: facultyName });
     setFilters((current) => ({ ...current, division: "", day: "", subject: "", faculty: "", room: "", query: "", status: "all" }));
     setView("week");
     setLoginModalOpen(false);
@@ -419,7 +406,6 @@ export function Dashboard({
   async function handleFacultyLogout() {
     await logoutFaculty();
     setAuthEmail(undefined);
-    setCanSeeAll(false);
     setLens(null);
     setFaculty("");
     clearFacultyBrowse();
@@ -452,10 +438,12 @@ export function Dashboard({
   }
 
   function handleSwitchToFaculty() {
-    if (authEmail && faculty) {
+    // A code sign-in has no email: the saved session (or a dev preview's email) is what counts.
+    const signedIn = Boolean(readFacultySession() || readDeviceFacultySession() || authEmail);
+    if (signedIn && faculty) {
       setRole("faculty");
       saveFaculty(faculty);
-      onScopeChange?.({ faculty });
+      onScopeChange?.({ all: true, faculty });
       setFilters((current) => ({ ...current, division: "", day: "", subject: "", faculty: "", room: "", query: "", status: "all" }));
     } else {
       setLoginModalOpen(true);
@@ -475,13 +463,10 @@ export function Dashboard({
     if (choice.faculty) setFaculty(choice.faculty);
     if (choice.role === "faculty") {
       const email = readFacultyEmail();
-      const allowed = readCanSeeAllFaculty();
-      const nextLens = readFacultyLens() ?? signInFacultyLens(email, choice.faculty, allowed);
+      const nextLens = readFacultyLens() ?? signInFacultyLens(choice.faculty);
       setAuthEmail(email || undefined);
-      setCanSeeAll(allowed);
       setLens(nextLens);
-      const person = findCoordinator(email, choice.faculty);
-      onScopeChange?.(allowed || person ? { all: true, faculty: choice.faculty } : { faculty: choice.faculty });
+      onScopeChange?.({ all: true, faculty: choice.faculty });
     } else onScopeChange?.({ division: choice.cohort });
     const next = choices.find((item) => item.division === choice.cohort);
     setFilters((current) => ({
@@ -540,7 +525,7 @@ export function Dashboard({
     });
   }
 
-  const missingIdentity = role === "faculty" ? (!selectedFaculty && !board.wide) : !selected;
+  const missingIdentity = role === "faculty" ? !selectedFaculty : !selected;
   const reminders = useLectureReminders({
     lectures: liveScope,
     today: zone.iso,
@@ -566,12 +551,7 @@ export function Dashboard({
         onBold={onBold}
         onMeet={onMeet}
         onPickCohort={(c) => onScopeChange?.({ division: c })}
-        onPickFaculty={(f) => {
-          const email = readFacultyEmail();
-          const allowed = readCanSeeAllFaculty();
-          const person = findCoordinator(email, f);
-          onScopeChange?.(allowed || person ? { all: true, faculty: f } : { faculty: f });
-        }}
+        onPickFaculty={(f) => onScopeChange?.({ all: true, faculty: f })}
         onDone={applyIdentity}
       />
     );
@@ -692,28 +672,24 @@ export function Dashboard({
                 <AayamLogo size={16} className="sm:scale-110 sm:origin-left transition-transform" />
               </a>
               {role === "faculty" ? (
-                board.wide ? (
-                  <FacultyScopeMenu
-                    label={board.label}
-                    email={authEmail}
-                    badge={board.badge || "Coordinator"}
-                    sections={board.sections}
-                    activeId={board.activeId}
-                    onPick={chooseLens}
-                    onLogout={handleFacultyLogout}
-                    onSwitchToStudent={() => {
-                      const fallback = readStoredCohort();
-                      if (fallback) {
-                        choose(fallback);
-                      } else {
-                        setRole("student");
-                        openSetup("student");
-                      }
-                    }}
-                  />
-                ) : (
-                  <AuthenticatedFacultyBadge faculty={selectedFaculty || faculty} email={authEmail} onLogout={handleFacultyLogout} />
-                )
+                <FacultyScopeMenu
+                  label={board.label}
+                  email={authEmail}
+                  badge={board.badge}
+                  sections={board.sections}
+                  activeId={board.activeId}
+                  onPick={chooseLens}
+                  onLogout={handleFacultyLogout}
+                  onSwitchToStudent={() => {
+                    const fallback = readStoredCohort();
+                    if (fallback) {
+                      choose(fallback);
+                    } else {
+                      setRole("student");
+                      openSetup("student");
+                    }
+                  }}
+                />
               ) : (
                 <StudentCohortMenu choices={availableChoices} value={selected} onChange={choose} onSwitch={handleSwitchToFaculty} />
               )}
@@ -855,7 +831,7 @@ export function Dashboard({
             ))}
           </div>
         )}
-        {role === "faculty" && board.wide && !board.facultyFilter && (
+        {role === "faculty" && !board.facultyFilter && (
           <div className="mb-3 flex items-center gap-1.5 overflow-x-auto pb-1 text-xs no-scrollbar">
             <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider shrink-0 mr-1">Cohort:</span>
             <button
@@ -986,46 +962,6 @@ export function Dashboard({
         </Suspense>
       ) : null}
     </Tabs>
-  );
-}
-
-function AuthenticatedFacultyBadge({
-  faculty,
-  email,
-  onLogout,
-}: {
-  faculty: string;
-  email?: string;
-  onLogout: () => void;
-}) {
-  const domainLabel = email?.includes("@isu.ac.in") ? "@isu.ac.in" : "@itm.edu";
-  return (
-    <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border/80 bg-background/90 px-2 py-1 shadow-xs sm:px-2.5">
-      <div className="flex flex-col text-left min-w-0">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span className="min-w-0 font-semibold text-xs sm:text-sm text-foreground truncate sm:max-w-[200px]">
-            {faculty}
-          </span>
-          <span className="hidden shrink-0 items-center rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-600 sm:inline-flex dark:text-emerald-400">
-            {domainLabel}
-          </span>
-        </div>
-        {email && (
-          <span className="hidden text-[11px] text-muted-foreground truncate sm:block sm:max-w-[200px]">
-            {email}
-          </span>
-        )}
-      </div>
-      <button
-        type="button"
-        onClick={onLogout}
-        className="ml-1 hidden items-center gap-1 rounded-md px-2 py-1 text-xs sm:inline-flex text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-        title="Sign out of faculty mode"
-      >
-        <LogOut className="size-3.5" aria-hidden="true" />
-        <span>Sign out</span>
-      </button>
-    </div>
   );
 }
 

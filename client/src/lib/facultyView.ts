@@ -6,9 +6,8 @@ import type { ScopeSection } from "@/components/FacultyScopeMenu";
 import type { FacultyLens } from "@/lib/prefs";
 
 export interface FacultyBoard {
-  wide: boolean;
   label: string;
-  badge: "" | "Coordinator" | "All access";
+  badge: "Coordinator" | "Faculty";
   showDivision: boolean;
   /** Cards name the teacher too. Set when the grid mixes several teachers across cohorts. */
   showFaculty: boolean;
@@ -39,27 +38,17 @@ function lensId(lens: FacultyLens) {
   return lens.kind;
 }
 
-function activeLens(
-  lens: FacultyLens | null,
-  canSeeAll: boolean,
-  hasCohorts: boolean,
-  choices: CohortChoice[],
-  mine: CohortChoice[],
-): FacultyLens {
-  const fallback: FacultyLens = canSeeAll ? { kind: "all" } : hasCohorts ? { kind: "cohorts" } : { kind: "self" };
+/** Every teacher may open any lens. Only "My cohorts" needs a coordinator. */
+function activeLens(lens: FacultyLens | null, hasCohorts: boolean, choices: CohortChoice[]): FacultyLens {
+  const fallback: FacultyLens = hasCohorts ? { kind: "cohorts" } : { kind: "self" };
   const stored = lens ?? fallback;
-  if (stored.kind === "all") return canSeeAll ? stored : fallback;
+  if (stored.kind === "all" || stored.kind === "self") return stored;
   if (stored.kind === "cohorts") return hasCohorts ? stored : fallback;
-  if (stored.kind === "cohort") {
-    const allowed = canSeeAll ? choices : mine;
-    return allowed.some((choice) => choice.division === stored.division) ? stored : fallback;
-  }
-  if (stored.kind === "faculty" && stored.name) return stored;
+  if (stored.kind === "cohort") return choices.some((choice) => choice.division === stored.division) ? stored : fallback;
+  if (stored.kind === "faculty") return stored.name ? stored : fallback;
   if (stored.kind === "batch") {
-    const allowed = canSeeAll ? choices : mine;
-    return allowed.some((choice) => choice.course === stored.course && choice.batch === stored.batch) ? stored : fallback;
+    return choices.some((choice) => choice.course === stored.course && choice.batch === stored.batch) ? stored : fallback;
   }
-  if (stored.kind === "self" && !canSeeAll && !hasCohorts) return stored;
   return fallback;
 }
 
@@ -82,20 +71,15 @@ export function resolveFacultyView({
   choices,
   facultyNames,
   signedInName,
-  email,
-  canSeeAll,
   lens,
 }: {
   lectures: PublicLecture[];
   choices: CohortChoice[];
   facultyNames: string[];
   signedInName: string;
-  email?: string;
-  canSeeAll: boolean;
   lens: FacultyLens | null;
 }): FacultyBoard {
-  const person = findCoordinator(email, signedInName);
-  const wide = canSeeAll || Boolean(person);
+  const person = findCoordinator(signedInName);
   const signed =
     facultyNames.find(
       (name) => name === signedInName || name.toLowerCase() === signedInName.toLowerCase() || lectureMatchesFaculty(name, signedInName),
@@ -103,52 +87,38 @@ export function resolveFacultyView({
   const mine = person ? coordinatorChoices(choices, person) : [];
   const ownLectures = lectures.filter((lecture) => notBreak(lecture) && lectureMatchesFaculty(lecture.faculty, signed));
 
-  if (!wide) {
-    return {
-      wide: false,
-      label: signed,
-      badge: "",
-      showDivision: true,
-      showFaculty: false,
-      showLive: true,
-      byCohort: false,
-      lectures: ownLectures,
-      calendar: signed ? { faculty: signed } : null,
-      facultyFilter: signed,
-      watchedDivisions: null,
-      sections: [],
-      activeId: "self",
-      signedInName: signed,
-    };
-  }
-
-  const active = activeLens(lens, canSeeAll, mine.length > 0, choices, mine);
-  const facultySection: ScopeSection = {
-    title: "All faculty",
-    items: facultyNames.map((name) => ({ id: `faculty:${name}`, label: name })),
-  };
-  const sections: ScopeSection[] = [];
-  if (canSeeAll) {
-    sections.push({ title: "Classes", items: [{ id: "all", label: "All classes" }] });
-    const groups = new Map<string, CohortChoice[]>();
-    for (const choice of choices) {
-      const key = `${choice.course} · ${choice.batch}`;
-      groups.set(key, [...(groups.get(key) ?? []), choice]);
-    }
-    for (const [title, group] of groups) {
-      const first = group[0]!;
-      sections.push({
-        title,
-        items: [{ id: `batch:${first.course}|${first.batch}`, label: "Whole batch" }, ...cohortItems(group)],
-      });
-    }
-  } else if (mine.length > 0) {
+  const active = activeLens(lens, mine.length > 0, choices);
+  const sections: ScopeSection[] = [
+    {
+      title: "Classes",
+      items: [
+        { id: "self", label: "My classes" },
+        { id: "all", label: "All classes" },
+      ],
+    },
+  ];
+  if (mine.length > 0) {
     sections.push({
       title: "Your cohorts",
       items: [{ id: "cohorts", label: "All my cohorts" }, ...cohortItems(mine)],
     });
   }
-  sections.push(facultySection);
+  const groups = new Map<string, CohortChoice[]>();
+  for (const choice of choices) {
+    const key = `${choice.course} · ${choice.batch}`;
+    groups.set(key, [...(groups.get(key) ?? []), choice]);
+  }
+  for (const [title, group] of groups) {
+    const first = group[0]!;
+    sections.push({
+      title,
+      items: [{ id: `batch:${first.course}|${first.batch}`, label: "Whole batch" }, ...cohortItems(group)],
+    });
+  }
+  sections.push({
+    title: "All faculty",
+    items: facultyNames.map((name) => ({ id: `faculty:${name}`, label: name })),
+  });
 
   let viewLectures = ownLectures;
   let label = signed;
@@ -200,9 +170,8 @@ export function resolveFacultyView({
   }
 
   return {
-    wide: true,
     label,
-    badge: canSeeAll ? "All access" : "Coordinator",
+    badge: person ? "Coordinator" : "Faculty",
     showDivision,
     showFaculty: active.kind === "all" || active.kind === "cohorts" || active.kind === "batch",
     showLive: active.kind !== "all" && active.kind !== "batch",
@@ -218,10 +187,9 @@ export function resolveFacultyView({
   };
 }
 
-export function signInFacultyLens(email: string, name: string, canSeeAll: boolean): FacultyLens {
-  if (canSeeAll) return { kind: "all" };
-  if (findCoordinator(email, name)) return { kind: "cohorts" };
-  return { kind: "self" };
+/** First lens after sign-in: a coordinator opens on their cohorts, everyone else on their own classes. */
+export function signInFacultyLens(name: string): FacultyLens {
+  return findCoordinator(name) ? { kind: "cohorts" } : { kind: "self" };
 }
 
 export function lensFromScopeId(id: string): FacultyLens {

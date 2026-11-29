@@ -1,9 +1,7 @@
 import { scopeForSavedFaculty } from "@shared/facultySession";
 import type { BootstrapScope } from "@/lib/api";
 import {
-  readCanSeeAllFaculty,
   readDeviceFacultySession,
-  readFacultyEmail,
   readFacultySession,
   readMirroredFacultySession,
   readRole,
@@ -23,14 +21,7 @@ export function isHomeScreenApp() {
 export function storedFacultyScope(): BootstrapScope | null {
   const token = readFacultySession() || readDeviceFacultySession();
   if (token && !readFacultySession()) saveFacultySession(token);
-  const scope = scopeForSavedFaculty({
-    token,
-    role: readRole(),
-    faculty: readStoredFaculty(),
-    email: readFacultyEmail(),
-    canSeeAll: readCanSeeAllFaculty(),
-  });
-  return scope;
+  return scopeForSavedFaculty({ token, role: readRole(), faculty: readStoredFaculty() });
 }
 
 /** localStorage is the first copy. The device cookie and IndexedDB cover a shortcut that dropped it. */

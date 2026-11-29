@@ -21,6 +21,7 @@ const themeKey = "timetable-theme";
 const colorsKey = "timetable-colors";
 const boldKey = "timetable-bold";
 const meetKey = "timetable-meet";
+/** Left by the removed "can see all" flag. Faculty sign-out still clears it. */
 const canSeeAllKey = "timetable-can-see-all-faculty";
 const facultyEmailKey = "timetable-faculty-email";
 const facultyLensKey = "timetable-faculty-lens";
@@ -115,14 +116,6 @@ export function readStoredFaculty() {
   return storageGet(facultyKey) ?? "";
 }
 
-export function readCanSeeAllFaculty(): boolean {
-  return storageGet(canSeeAllKey) === "1";
-}
-
-export function saveCanSeeAllFaculty(allowed: boolean) {
-  storageSet(canSeeAllKey, allowed ? "1" : "0");
-}
-
 export type FacultyLens =
   | { kind: "self" }
   | { kind: "all" }
@@ -175,10 +168,10 @@ export function saveFacultyLens(lens: FacultyLens) {
 }
 
 export function clearFacultyBrowse() {
-  saveCanSeeAllFaculty(false);
   saveFacultyEmail("");
   saveFacultyPreview(false);
   try {
+    localStorage.removeItem(canSeeAllKey);
     localStorage.removeItem(facultyLensKey);
     localStorage.removeItem(facultyKey);
     if (storageGet(roleKey) === "faculty") localStorage.removeItem(roleKey);

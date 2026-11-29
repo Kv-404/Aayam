@@ -42,9 +42,9 @@ export function FacultyScopeMenu({
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   useMenuBackdrop(open);
-  const badgeClass = badge === "All access"
-    ? "bg-purple-500/15 text-purple-600 dark:text-purple-400"
-    : "bg-sky-500/15 text-sky-700 dark:text-sky-300";
+  const badgeClass = badge === "Coordinator"
+    ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+    : "bg-muted text-muted-foreground";
 
   useEffect(() => {
     if (!open) return;
@@ -152,7 +152,7 @@ export function FacultyScopeMenu({
               {badge}
             </span>
           </div>
-          {email && (
+          {email?.trim() && (
             <span className="hidden text-[11px] text-muted-foreground truncate sm:block sm:max-w-[220px]">
               {email}
             </span>

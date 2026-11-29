@@ -10,12 +10,16 @@ export interface FacultySessionPayload {
   email: string;
   faculty: string;
   canSeeAllFaculty?: boolean;
+  /** Set for a visiting-faculty code sign-in. Google sessions leave it out. */
+  via?: "code";
+  /** `faculty_codes.version` at sign-in. A reset bumps it, which ends older sessions. */
+  cv?: number;
   exp: number;
 }
 
 export const FACULTY_COOKIE = "timetable_faculty_session";
 const SESSION_DAYS = 7;
-const SESSION_SECONDS = SESSION_DAYS * 24 * 60 * 60;
+export const SESSION_SECONDS = SESSION_DAYS * 24 * 60 * 60;
 const GOOGLE_LIMIT = { max: 8, windowMs: 10 * 60 * 1000 };
 
 /** `<base64url payload>.<base64url HMAC-SHA256(payload)>` */
@@ -122,15 +126,47 @@ export function authConfig(ctx: Ctx) {
   return json({ clientId: ctx.env.GOOGLE_CLIENT_ID?.trim() ?? "" });
 }
 
-export async function authMe(ctx: Ctx) {
+export interface ActiveFaculty {
+  email: string;
+  faculty: string;
+  canSeeAllFaculty: boolean;
+  canManageFaculty: boolean;
+  via: "google" | "code";
+}
+
+/**
+ * A signed session that is still allowed: a code session needs its `faculty_codes` row active at the
+ * same version; a Google session needs its `faculty_directory` row active. One indexed read either way.
+ */
+export async function activeFaculty(ctx: Ctx): Promise<ActiveFaculty | null> {
   const session = await sessionFromRequest(ctx.env, ctx.request);
-  if (!session) return json({ authenticated: false });
-  return json({
-    authenticated: true,
+  if (!session) return null;
+  if (session.via === "code") {
+    const [row] = await ctx.db.all<{ faculty_name: string; version: number; is_active: number }>(
+      "SELECT faculty_name, version, is_active FROM faculty_codes WHERE faculty_name = ?",
+      [session.faculty],
+    );
+    if (!row || !Number(row.is_active) || Number(row.version) !== session.cv) return null;
+    return { email: "", faculty: row.faculty_name, canSeeAllFaculty: false, canManageFaculty: false, via: "code" };
+  }
+  const [row] = await ctx.db.all<{ faculty_name: string; can_see_all_faculty: number; can_manage_faculty: number }>(
+    "SELECT faculty_name, can_see_all_faculty, can_manage_faculty FROM faculty_directory WHERE email = ? COLLATE NOCASE AND is_active = 1 LIMIT 1",
+    [session.email],
+  );
+  if (!row) return null;
+  return {
     email: session.email,
-    faculty: session.faculty,
-    canSeeAllFaculty: Boolean(session.canSeeAllFaculty),
-  });
+    faculty: row.faculty_name,
+    canSeeAllFaculty: Boolean(row.can_see_all_faculty),
+    canManageFaculty: Boolean(row.can_manage_faculty),
+    via: "google",
+  };
+}
+
+export async function authMe(ctx: Ctx) {
+  const person = await activeFaculty(ctx);
+  if (!person) return json({ authenticated: false });
+  return json({ authenticated: true, ...person });
 }
 
 export async function authGoogle(ctx: Ctx) {
