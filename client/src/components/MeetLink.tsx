@@ -3,7 +3,7 @@ import { Video } from "lucide-react";
 import type { MeetAction } from "@/lib/prefs";
 import { compactRoom, meetHref } from "@/lib/time";
 
-const chip = "class-room shrink-0 rounded bg-background/80 px-1.5 py-px font-bold tracking-tight text-foreground";
+const chip = "class-room shrink-0 rounded bg-background/80 px-1.5 py-px font-bold tracking-tight tabular-nums text-foreground";
 
 export function LectureRoom({ room, action, variant }: { room: string; action: MeetAction; variant: "chip" | "meta" | "inline" }) {
   const href = meetHref(room);
@@ -23,7 +23,7 @@ export function LectureRoom({ room, action, variant }: { room: string; action: M
   if (variant === "inline") return <span>{` · ${place}`}</span>;
   if (variant === "meta") {
     return (
-      <p className="text-[11px] text-muted-foreground" title={room}>
+      <p className="text-[13px] leading-[18px] tabular-nums text-muted-foreground" title={room}>
         {place}
       </p>
     );
@@ -43,7 +43,7 @@ function MeetControl({ href, action, variant }: { href: string; action: MeetActi
     return () => window.clearTimeout(timer);
   }, [copied]);
   // A Meet class is online: an icon and "Google Meet" so it never reads as a room number.
-  const className = `class-meet inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-px font-bold tracking-tight no-underline ${variant === "chip" ? "" : "text-[11px]"}`;
+  const className = `class-meet inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-px font-bold tracking-tight no-underline ${variant === "chip" ? "" : "text-[13px] leading-[18px]"}`;
   const label = (
     <>
       <Video className="size-3 shrink-0" aria-hidden="true" />
@@ -116,7 +116,7 @@ export function MeetChoice({ action, onChange, compact = false, menu = false }: 
   if (compact) {
     return (
       <div>
-        <p className="text-muted-foreground font-mono text-[11px] tracking-[0.22em] uppercase">Meet button</p>
+        <p className="text-muted-foreground text-meta">Meet button</p>
         {choices}
       </div>
     );
@@ -126,7 +126,7 @@ export function MeetChoice({ action, onChange, compact = false, menu = false }: 
     <div className="flex w-full flex-col gap-3 rounded-lg border border-border px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
       <span>
         <span className="block text-sm font-medium">Meet button</span>
-        <span className="text-muted-foreground block text-xs">Open the call, or copy the link.</span>
+        <span className="text-muted-foreground block text-meta">Open the call, or copy the link.</span>
       </span>
       {choices}
     </div>

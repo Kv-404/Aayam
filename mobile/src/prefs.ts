@@ -16,8 +16,12 @@ const COLORS = "timetable-colors";
 const BOLD = "timetable-bold";
 const MEET = "timetable-meet";
 const SEARCH = "timetable-search-history";
-// Phone app only: the last Day or Week view picked in the bottom bar.
+// Phone app only: the last tab picked in the nav bar.
 const VIEW = "timetable-app-view";
+// Same key and JSON shape as the site: a teacher's last view.
+const FACULTY_LENS = "timetable-faculty-lens";
+// `detectedAt` of the newest change the person has seen on the Updates tab. Drives the unread badge.
+const CHANGES_SEEN = "timetable-changes-seen";
 // The session token stays in the keychain, not AsyncStorage.
 const SESSION = "timetable-faculty-session";
 // Phone app only: the one-time `state` of a Google sign-in in progress. Survives Android killing the app.
@@ -116,7 +120,7 @@ export async function takePendingAuth(state: string) {
 
 /** Log out: the same keys the site clears. Theme, colours and Meet choice stay. */
 export async function clearWho() {
-  await AsyncStorage.multiRemove([BATCH, ROLE, COHORT, SETUP, FACULTY, FACULTY_EMAIL, CAN_SEE_ALL, "timetable-unlocked-batches"]);
+  await AsyncStorage.multiRemove([BATCH, ROLE, COHORT, SETUP, FACULTY, FACULTY_EMAIL, FACULTY_LENS, CAN_SEE_ALL, "timetable-unlocked-batches"]);
   await SecureStore.deleteItemAsync(SESSION).catch(() => undefined);
 }
 
@@ -158,12 +162,13 @@ export async function saveSearchHistory(list: string[]) {
   await AsyncStorage.setItem(SEARCH, JSON.stringify(list.slice(0, 8))).catch(() => undefined);
 }
 
-export type TimetableView = "day" | "week";
+export type TimetableView = "day" | "week" | "updates" | "settings";
+const views: TimetableView[] = ["day", "week", "updates", "settings"];
 
 export async function readView(): Promise<TimetableView | null> {
   try {
     const value = await AsyncStorage.getItem(VIEW);
-    return value === "day" || value === "week" ? value : null;
+    return views.includes(value as TimetableView) ? (value as TimetableView) : null;
   } catch {
     return null;
   }
@@ -171,4 +176,64 @@ export async function readView(): Promise<TimetableView | null> {
 
 export async function saveView(view: TimetableView) {
   await AsyncStorage.setItem(VIEW, view).catch(() => undefined);
+}
+
+/**
+ * A teacher's view as the app names it (same ids as the scope list):
+ * own classes, All classes, a coordinator's cohorts, a batch, a cohort, a person.
+ */
+export type LensId = "mine" | "all" | "cohorts" | `batch:${string}` | `cohort:${string}` | `faculty:${string}`;
+
+/** Reads the site's JSON shape (`{ kind: "self" }`, `{ kind: "batch", course, batch }`, …) as a lens id. */
+export async function readFacultyLens(): Promise<LensId | null> {
+  try {
+    const raw = await AsyncStorage.getItem(FACULTY_LENS);
+    const lens = raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+    const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+    switch (lens?.kind) {
+      case "self":
+        return "mine";
+      case "all":
+      case "cohorts":
+        return lens.kind;
+      case "cohort":
+        return text(lens.division) ? `cohort:${text(lens.division)}` : null;
+      case "faculty":
+        return text(lens.name) ? `faculty:${text(lens.name)}` : null;
+      case "batch":
+        return text(lens.course) && text(lens.batch) ? `batch:${text(lens.course)}|${text(lens.batch)}` : null;
+      default:
+        return null;
+    }
+  } catch {
+    return null;
+  }
+}
+
+export async function saveFacultyLens(lens: LensId) {
+  const [kind, ...rest] = lens.split(":");
+  const value = rest.join(":");
+  const shape =
+    kind === "mine"
+      ? { kind: "self" }
+      : kind === "cohort"
+        ? { kind, division: value }
+        : kind === "faculty"
+          ? { kind, name: value }
+          : kind === "batch"
+            ? { kind, course: value.split("|")[0] ?? "", batch: value.split("|")[1] ?? "" }
+            : { kind };
+  await AsyncStorage.setItem(FACULTY_LENS, JSON.stringify(shape)).catch(() => undefined);
+}
+
+export async function readChangesSeen() {
+  try {
+    return (await AsyncStorage.getItem(CHANGES_SEEN)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export async function saveChangesSeen(detectedAt: string) {
+  await AsyncStorage.setItem(CHANGES_SEEN, detectedAt).catch(() => undefined);
 }

@@ -10,14 +10,15 @@ function openPage(event: MouseEvent<HTMLAnchorElement>, path: string) {
 
 const link = "underline-offset-4 hover:text-foreground hover:underline";
 
-// One thin full-width row for the gate, setup, and the timetable. Wraps to two centred lines on a phone.
+// One thin full-width row for the gate, setup, and a wide timetable (a phone timetable has this in Settings, About).
+// The database line shows only when the database cannot be reached.
 export function SiteFooter({ status = true, credits = true, className = "" }: { status?: boolean; credits?: boolean; className?: string }) {
   const split = status || credits;
   return (
-    <footer className={`flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-border/40 py-4 text-xs text-muted-foreground ${split ? "sm:justify-between" : ""} ${className}`}>
+    <footer className={`flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-border/40 py-3 text-meta text-muted-foreground ${split ? "sm:justify-between" : ""} ${className}`}>
       {split ? (
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-          {status ? <DatabaseStatus plain /> : null}
+          {status ? <DatabaseStatus plain errorOnly /> : null}
           {credits ? (
             <p>
               Made by{" "}

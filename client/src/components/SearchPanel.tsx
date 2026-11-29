@@ -21,6 +21,8 @@ export function SearchPanel({
   rooms,
   cohorts,
   cohortFormat,
+  open,
+  onOpenChange,
   onQuery,
   onChange,
   onClear,
@@ -38,11 +40,13 @@ export function SearchPanel({
   rooms: string[];
   cohorts?: string[];
   cohortFormat?: (division: string) => string;
+  /** Open state lives in the dashboard, so the S shortcut can open it. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onQuery: (query: string) => void;
   onChange: (partial: Partial<Filters>) => void;
   onClear: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [history, setHistory] = useState(readSearchHistory);
   const [anchor, setAnchor] = useState({ top: 56, left: 12, right: 12 });
   const rootRef = useRef<HTMLDivElement>(null);
@@ -67,8 +71,7 @@ export function SearchPanel({
   }
 
   function toggle() {
-    if (!open) measureTop();
-    setOpen((current) => !current);
+    onOpenChange(!open);
   }
 
   function record(value: string) {
@@ -77,34 +80,14 @@ export function SearchPanel({
   }
 
   useEffect(() => {
-    function onGlobalKey(event: KeyboardEvent) {
-      if (event.key === "/" && !open) {
-        const target = event.target as HTMLElement | null;
-        if (
-          target instanceof HTMLInputElement ||
-          target instanceof HTMLTextAreaElement ||
-          target instanceof HTMLSelectElement ||
-          target?.isContentEditable
-        ) {
-          return;
-        }
-        event.preventDefault();
-        measureTop();
-        setOpen(true);
-      }
-    }
-    window.addEventListener("keydown", onGlobalKey);
-    return () => window.removeEventListener("keydown", onGlobalKey);
-  }, [open]);
-
-  useEffect(() => {
     if (!open) return;
+    measureTop();
     inputRef.current?.focus();
     function onPointer(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      if (!rootRef.current?.contains(event.target as Node)) onOpenChange(false);
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") onOpenChange(false);
     }
     window.addEventListener("mousedown", onPointer);
     window.addEventListener("keydown", onKey);
@@ -120,19 +103,21 @@ export function SearchPanel({
         ref={buttonRef}
         type="button"
         aria-label={filtersOn ? "Search, filters on" : "Search"}
+        aria-keyshortcuts="S"
+        title="Search (S)"
         aria-expanded={open}
         aria-pressed={pressed}
         data-testid="search-button"
         onClick={toggle}
         className={cn(
-          "inline-flex size-8 sm:size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground",
+          "inline-flex size-11 sm:size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground",
           pressed && "bg-muted text-foreground",
         )}
       >
-        <Search className="size-4" aria-hidden="true" />
+        <Search className="size-5 sm:size-4" aria-hidden="true" />
       </button>
       <div
-        className={`fixed z-40 origin-top rounded-lg border border-border bg-background shadow-md transition duration-200 ease-out ${open ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-1 opacity-0"}`}
+        className={`fixed z-40 origin-top rounded-xl border border-border bg-background shadow-lg transition duration-200 ease-out motion-reduce:transition-none ${open ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-1 opacity-0"}`}
         style={{ top: anchor.top, left: anchor.left, right: anchor.right }}
         aria-hidden={open ? undefined : true}
         inert={open ? undefined : true}
@@ -159,7 +144,7 @@ export function SearchPanel({
                     <li key={item.toLowerCase()} className="flex items-center gap-1">
                       <button
                         type="button"
-                        className="min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+                        className="min-h-11 min-w-0 flex-1 truncate rounded-lg px-2 text-left text-sm hover:bg-muted sm:min-h-8"
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => {
                           onQuery(item);
@@ -171,7 +156,7 @@ export function SearchPanel({
                       <button
                         type="button"
                         aria-label={`Remove ${item}`}
-                        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground sm:size-8"
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => setHistory(forgetSearch(item))}
                       >
@@ -181,7 +166,7 @@ export function SearchPanel({
                   ))}
                 </ul>
                 <div className="flex justify-end">
-                  <button type="button" className="py-2 text-xs font-semibold text-foreground" onClick={() => setHistory(clearSearchHistory())}>
+                  <button type="button" className="min-h-11 px-2 text-meta font-semibold text-foreground sm:min-h-8" onClick={() => setHistory(clearSearchHistory())}>
                     Clear all
                   </button>
                 </div>

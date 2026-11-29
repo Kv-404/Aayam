@@ -53,6 +53,20 @@ function storageSet(key: string, value: string) {
   }
 }
 
+const changesSeenKey = "timetable-changes-seen";
+
+/** Highest change id the Updates tab has shown. `null` when the device has never opened it. */
+export function readChangesSeen(): number | null {
+  const raw = storageGet(changesSeenKey);
+  if (raw === null) return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
+
+export function saveChangesSeen(id: number) {
+  storageSet(changesSeenKey, String(id));
+}
+
 /** The push subscription last sent to the server, with the day it was sent. Re-sent at most once a day. */
 export function readPushSynced() {
   return storageGet(pushSyncedKey) ?? "";

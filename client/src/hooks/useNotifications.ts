@@ -1,7 +1,7 @@
 import type { ChangeEvent } from "@shared/types";
 import { useEffect, useState } from "react";
 import { alertCopy, takeAlerts } from "@/lib/notifyChanges";
-import { readPushSynced, readStoredCohort, readStudentBatch, savePushSynced } from "@/lib/prefs";
+import { readPushSynced, readRole, readStoredCohort, readStudentBatch, savePushSynced, type ViewerRole } from "@/lib/prefs";
 
 const seenKey = "timetable-notified-ids";
 const optInKey = "timetable-notify";
@@ -75,8 +75,12 @@ function urlBase64ToUint8Array(value: string) {
   return out;
 }
 
-/** Registers this browser for admin messages. Students who have not allowed alerts are skipped. */
-export async function syncPushSubscription() {
+/**
+ * Registers this browser for admin messages. Anyone who has not allowed alerts is skipped.
+ * A teacher sends no batch or cohort, so the server's audience rule gives them every notice sent to everyone
+ * (`subscriptionMatches`), and a batch a student picked earlier on this device is not reused.
+ */
+export async function syncPushSubscription(role: ViewerRole = readRole()) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted" || !readOptIn()) return;
   const worker = await registration();
   if (!worker?.pushManager) return;
@@ -95,13 +99,14 @@ export async function syncPushSubscription() {
     }
     const json = subscription.toJSON();
     if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) return;
-    const batch = readStudentBatch();
+    const student = role === "student";
+    const batch = student ? readStudentBatch() : null;
     const body = JSON.stringify({
       endpoint: json.endpoint,
       keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
       course: batch?.course ?? "",
       batch: batch?.batch ?? "",
-      division: readStoredCohort(),
+      division: student ? readStoredCohort() : "",
     });
     // The same subscription for the same class was sent today. A new day sends it again in case the server lost it.
     const signature = `${new Date().toISOString().slice(0, 10)}|${body}`;

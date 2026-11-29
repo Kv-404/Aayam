@@ -25,8 +25,8 @@ Run lint and typecheck before declaring any task done.
 
 ## This app
 
-- Native screens live in `src/` (`Setup.tsx`, `Timetable.tsx`, `cards.tsx`, `panels.tsx`); shared controls (`Switch`, `Segment`) in `src/ui.tsx` copy the site's `ColorSwitch` and `RubberSegment`. Keep the look in step with `client/`.
-- No Expo Router here: `App.tsx` switches between Setup and Timetable. Widgets: `src/widgets/`. Update check: `src/update.ts`. Design notes: `docs/agent/client.md` → "Phone app". Releases: `docs/agent/deploy.md`.
+- Native screens live in `src/`: `Setup.tsx`; `Timetable.tsx` (exports the Day, Week and Updates screens, scope and cohort sheets, states) with its parts in `src/timetable/`; `cards.tsx`; the shell (nav bar, header, search, banners) in `src/shell/`; the Settings tab in `src/settings/`. Shared controls (`Switch`, `Segment`) in `src/ui.tsx` copy the site's `ColorSwitch` and `RubberSegment`. Keep the look in step with `client/`.
+- No Expo Router here: `App.tsx` switches between Setup and `src/shell/Shell.tsx`. Widgets: `src/widgets/`. Update check: `src/update.ts`. Design notes: `docs/agent/client.md` → "Phone app". Releases: `docs/agent/deploy.md`.
 
 ## Navigation & Routing (general Expo guidance)
 

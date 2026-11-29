@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { cohortLabel, cohortPrograms, cohortYears, cohortsInYear, type CohortChoice, DEFAULT_COHORT_CHOICES } from "@shared/cohort";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { AayamIcon } from "@/components/AayamLogo";
-import { ColorSwitch } from "@/components/ColorSwitch";
-import { MeetChoice } from "@/components/MeetLink";
-import { readStoredCohort, saveRole, saveSetup, saveStudentBatch, themes, type MeetAction, type ThemeId } from "@/lib/prefs";
+import { readStoredCohort, saveRole, saveSetup, saveStudentBatch, type MeetAction, type ThemeId } from "@/lib/prefs";
 import { cohortToSlug } from "@/lib/slug";
 
 
-type Step = "role" | "program" | "batch" | "cohort" | "theme";
+// No theme step: the theme lives in Settings, so a returning student's theme is never reset.
+type Step = "role" | "program" | "batch" | "cohort";
 
 export interface HomePageProps {
   onNavigateCohort: (slug: string) => void;
@@ -19,14 +18,15 @@ export interface HomePageProps {
   onNavigateUrl?: (url: string) => void;
   /** Starts that batch's sheet while the section list is still on screen. */
   onPrefetchBatch?: (course: string, batch: string) => void;
+  /** The saved theme; setup keeps it as is. The look props below are no longer shown here. */
   theme: ThemeId;
-  onTheme: (theme: ThemeId) => void;
-  colors: boolean;
-  bold: boolean;
-  meet: MeetAction;
-  onColors: (on: boolean) => void;
-  onBold: (on: boolean) => void;
-  onMeet: (action: MeetAction) => void;
+  onTheme?: (theme: ThemeId) => void;
+  colors?: boolean;
+  bold?: boolean;
+  meet?: MeetAction;
+  onColors?: (on: boolean) => void;
+  onBold?: (on: boolean) => void;
+  onMeet?: (action: MeetAction) => void;
 }
 
 function programLabel(course: string) {
@@ -44,13 +44,6 @@ export function HomePage({
   onNavigateUrl,
   onPrefetchBatch,
   theme,
-  onTheme,
-  colors,
-  bold,
-  meet,
-  onColors,
-  onBold,
-  onMeet,
 }: HomePageProps) {
   const calm = useReducedMotion();
   const savedCohort = readStoredCohort();
@@ -101,10 +94,10 @@ export function HomePage({
     setCohort(division);
     saveRole("student");
     saveStudentBatch(program, batch);
-    setStep("theme");
   }
 
   function finish() {
+    if (!cohorts.some((choice) => choice.division === cohort)) return;
     saveRole("student");
     saveStudentBatch(program, batch);
     saveSetup({ role: "student", cohort, faculty: "", theme });
@@ -112,11 +105,8 @@ export function HomePage({
   }
 
   function goBack() {
-    if (step === "theme") {
-      setStep("cohort");
-      return;
-    }
     if (step === "cohort") {
+      setCohort("");
       setStep("batch");
       return;
     }
@@ -128,33 +118,34 @@ export function HomePage({
   }
 
   const heading =
-    step === "role" ? "I am" : step === "program" ? "Which course?" : step === "batch" ? "Which batch?" : step === "cohort" ? "Which cohort?" : "Pick a theme";
+    step === "role" ? "I am" : step === "program" ? "Which course?" : step === "batch" ? "Which batch?" : "Which cohort?";
   const note =
     step === "program"
       ? "B.Tech or MCA."
       : step === "batch"
         ? programLabel(program)
-        : step === "cohort" || step === "theme"
-          ? `${programLabel(program)} · ${batchLabel(batch)}${step === "theme" && cohort ? ` · ${cohortLabel(cohort)}` : ""}`
+        : step === "cohort"
+          ? `${programLabel(program)} ${batchLabel(batch)}`
           : "";
 
   return (
     <div className="flex min-h-dvh flex-col">
-    <main className={`relative mx-auto flex w-full flex-1 flex-col px-6 pt-24 pb-8 ${step === "theme" ? "max-w-4xl" : "max-w-md"}`}>
+    <main className="relative mx-auto flex w-full max-w-md flex-1 flex-col px-4 pt-20 pb-4 sm:px-6 sm:pt-24 sm:pb-8">
       <div className="fixed inset-x-0 top-0 z-10 flex items-center justify-between px-5 pt-[max(0.85rem,env(safe-area-inset-top))]">
         <AayamIcon size={26} />
         <div className="flex items-center gap-2">
           <a
             href="/admin"
             onClick={openAdmin}
-            className="text-[11px] text-muted-foreground/70 hover:text-foreground"
+            className="-mr-2 inline-flex min-h-11 items-center px-2 text-meta text-muted-foreground hover:text-foreground"
           >
             Admin
           </a>
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col justify-center">
+      {/* Phone: anchored near the top so the list does not jump between steps. Wider: centred. */}
+      <div className="flex flex-1 flex-col pt-[8dvh] sm:justify-center sm:pt-0">
         <AnimatePresence mode="wait" initial={false}>
           <m.div
             key={step}
@@ -164,7 +155,7 @@ export function HomePage({
             transition={{ duration: calm ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
           >
             <h1 className="text-4xl font-medium tracking-tight">{heading}</h1>
-            {note ? <p className="mt-2 text-sm text-muted-foreground">{note}</p> : null}
+            {note ? <p className="mt-2 text-[15px] leading-[22px] text-muted-foreground tabular-nums">{note}</p> : null}
 
             {step === "role" && (
               <div className="mt-8 grid gap-3">
@@ -174,13 +165,13 @@ export function HomePage({
                   <button
                     type="button"
                     onClick={() => onNavigateCohort(cohortToSlug(savedCohort))}
-                    className="mt-2 text-left text-sm text-muted-foreground hover:text-foreground"
+                    className="mt-1 min-h-11 text-left text-[15px] text-muted-foreground hover:text-foreground"
                   >
                     Continue to {cohortLabel(savedCohort)}
                   </button>
                 ) : null}
-                <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                  <a href="https://exam.somyacodes.in/" target="_blank" rel="noreferrer" className="underline-offset-4 hover:text-foreground hover:underline">
+                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px] text-muted-foreground">
+                  <a href="https://exam.somyacodes.in/" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline">
                     Exam schedule
                   </a>
                 </div>
@@ -207,47 +198,16 @@ export function HomePage({
               </ul>
             )}
 
-            {step === "theme" && (
-              <>
-              <ul className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {themes.map((item) => {
-                  const selected = theme === item.id;
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => onTheme(item.id)}
-                        className={`flex w-full flex-col items-start gap-2 rounded-2xl border px-3 py-3 text-left transition-colors duration-200 ${
-                          selected ? "border-transparent bg-foreground text-background" : "border-border hover:bg-muted"
-                        }`}
-                      >
-                        <span className="flex gap-1" aria-hidden="true">
-                          {item.swatch.map((color) => (
-                            <span key={color} className="size-3 rounded-full border border-black/10" style={{ background: color }} />
-                          ))}
-                        </span>
-                        <span className="text-sm font-medium">{item.name}</span>
-                        <span className={`text-xs ${selected ? "text-background/70" : "text-muted-foreground"}`}>{item.blurb}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              <div className="mt-6 grid gap-2">
-                <ColorSwitch on={colors} onChange={onColors} />
-                {colors ? <ColorSwitch on={bold} onChange={onBold} title="Bold colours" testId="bold-toggle" /> : null}
-                <MeetChoice action={meet} onChange={onMeet} />
-              </div>
-              </>
-            )}
-
             {step === "cohort" && (
               <ul className="mt-8 grid max-h-[50dvh] gap-3 overflow-y-auto">
                 {cohorts.length > 0 ? (
                   cohorts.map((choice) => (
                     <li key={choice.division}>
-                      <Choice label={cohortLabel(choice.division)} onClick={() => chooseCohort(choice.division)} />
+                      <Choice
+                        label={cohortLabel(choice.division)}
+                        selected={cohort === choice.division}
+                        onClick={() => chooseCohort(choice.division)}
+                      />
                     </li>
                   ))
                 ) : (
@@ -260,18 +220,23 @@ export function HomePage({
       </div>
 
       {step !== "role" && (
-        <div className="mt-8 flex items-center justify-between text-sm">
-          <button type="button" onClick={goBack} className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="size-3.5" aria-hidden="true" />
+        <div className="sticky bottom-0 -mx-4 mt-6 flex items-center gap-3 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:px-0">
+          <button type="button" onClick={goBack} className="inline-flex min-h-11 items-center gap-1.5 px-1 text-[15px] text-muted-foreground hover:text-foreground">
+            <ArrowLeft className="size-4" aria-hidden="true" />
             Back
           </button>
-          {step === "theme" ? (
-            <button type="button" onClick={finish} className="rounded-xl bg-foreground px-4 py-2 text-sm font-medium text-background">
+          {step === "cohort" ? (
+            <button
+              type="button"
+              data-testid="home-continue"
+              onClick={finish}
+              disabled={!cohort}
+              aria-disabled={!cohort}
+              className="ml-auto h-12 flex-1 rounded-xl bg-foreground px-5 text-[15px] font-medium text-background transition-transform active:scale-[0.97] disabled:opacity-45 sm:flex-none"
+            >
               Continue
             </button>
-          ) : (
-            <span />
-          )}
+          ) : null}
         </div>
       )}
 
@@ -281,15 +246,28 @@ export function HomePage({
   );
 }
 
-function Choice({ label, onClick }: { label: string; onClick: () => void }) {
+/** A step choice. With `selected` it is a pick (cohort) that Continue confirms; without it, tapping moves on. */
+function Choice({ label, onClick, selected }: { label: string; onClick: () => void; selected?: boolean }) {
+  const pick = selected !== undefined;
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center justify-between gap-3 rounded-2xl border border-border px-5 py-4 text-left text-lg font-medium tracking-tight transition-colors duration-200 hover:bg-muted"
+      aria-pressed={pick ? selected : undefined}
+      className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-5 py-4 text-left text-lg font-medium tracking-tight tabular-nums transition-colors duration-200 ${
+        selected ? "border-transparent bg-foreground text-background" : "border-border hover:bg-muted"
+      }`}
     >
       {label}
-      <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      {pick ? (
+        selected ? (
+          <Check className="size-5 shrink-0" aria-hidden="true" />
+        ) : (
+          <span className="size-5 shrink-0 rounded-full border border-input" aria-hidden="true" />
+        )
+      ) : (
+        <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      )}
     </button>
   );
 }

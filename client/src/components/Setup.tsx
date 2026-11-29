@@ -3,9 +3,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { coordinatorPreviews } from "@shared/coordinators";
 import { AlertCircle, ArrowRight, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ColorSwitch } from "@/components/ColorSwitch";
 import { FacultyCodeForm } from "@/components/FacultyCodeForm";
-import { MeetChoice } from "@/components/MeetLink";
 import { Input } from "@/components/ui/input";
 import { fetchGoogleClientId, loadGoogleScript, loginWithGoogleCredential } from "@/lib/auth";
 import { signInFacultyLens } from "@/lib/facultyView";
@@ -22,18 +20,22 @@ import {
   saveRole,
   saveSetup,
   saveStudentBatch,
-  themes,
   type MeetAction,
   type ThemeId,
   type ViewerRole,
 } from "@/lib/prefs";
 import { cohortToSlug } from "@/lib/slug";
 
-type StepId = "role" | "batch" | "cohort" | "faculty" | "theme";
+type StepId = "role" | "batch" | "cohort" | "faculty";
 
-const facultySteps: StepId[] = ["role", "faculty", "theme"];
-const studentSteps: StepId[] = ["role", "batch", "cohort", "theme"];
+// No theme step: the theme lives in Settings, and a returning user's theme is never reset.
+const facultySteps: StepId[] = ["role", "faculty"];
+const studentSteps: StepId[] = ["role", "batch", "cohort"];
 
+/**
+ * `colors`, `bold`, `meet` and their setters are kept on the props for the caller; setup no longer
+ * shows them (Settings does).
+ */
 export function Setup({
   choices,
   faculties,
@@ -41,13 +43,6 @@ export function Setup({
   faculty,
   initialRole = "",
   theme,
-  colors,
-  bold,
-  meet,
-  onTheme,
-  onColors,
-  onBold,
-  onMeet,
   onDone,
   onPickCohort,
   onPickFaculty,
@@ -59,13 +54,13 @@ export function Setup({
   faculty: string;
   initialRole?: ViewerRole | "";
   theme: ThemeId;
-  colors: boolean;
-  bold: boolean;
-  meet: MeetAction;
-  onTheme: (theme: ThemeId) => void;
-  onColors: (on: boolean) => void;
-  onBold: (on: boolean) => void;
-  onMeet: (action: MeetAction) => void;
+  colors?: boolean;
+  bold?: boolean;
+  meet?: MeetAction;
+  onTheme?: (theme: ThemeId) => void;
+  onColors?: (on: boolean) => void;
+  onBold?: (on: boolean) => void;
+  onMeet?: (action: MeetAction) => void;
   onDone: (choice: { role: ViewerRole; cohort: string; faculty: string }) => void;
   onPickCohort?: (cohort: string) => void;
   onPickFaculty?: (faculty: string) => void;
@@ -138,7 +133,7 @@ export function Setup({
         size: "large",
         text: "signin_with",
         shape: "rectangular",
-        width: 280,
+        width: 320,
       });
       return true;
     }
@@ -157,16 +152,14 @@ export function Setup({
   }, [step, name, faculties]);
 
   const cohorts = cohortsInYear(choices, program, year);
-  // Google sign-in opens the timetable directly, so the theme step only counts for someone already signed in.
-  const steps = role === "faculty" ? (name ? facultySteps : facultySteps.slice(0, 2)) : studentSteps;
+  const steps = role === "faculty" ? facultySteps : studentSteps;
   const index = Math.max(0, steps.indexOf(step));
   const visibleFaculties = faculties.filter((item) => item.toLowerCase().includes(query.trim().toLowerCase()));
   const copy: Record<StepId, [string, string]> = {
     role: ["Who are you?", "Choose whether you are a Student or a Teacher."],
     batch: ["Select your batch", "Choose the year, then your section."],
-    cohort: ["Select Your Cohort", program && year ? `${program} · ${year}` : "Choose your section / division."],
-    faculty: ["Teacher Sign In", "Sign in with your official @itm.edu or @isu.ac.in Google account."],
-    theme: ["Pick a theme", "Week is the grid. One day is a compact list. You can change this later."],
+    cohort: ["Select your cohort", program && year ? `${program} ${year}` : "Choose your section / division."],
+    faculty: ["Teacher sign in", "Sign in with your official @itm.edu or @isu.ac.in Google account."],
   };
   const [title, note] = copy[step];
 
@@ -199,10 +192,6 @@ export function Setup({
       setStep("batch");
       return;
     }
-    if (step === "theme") {
-      setStep(role === "faculty" ? "faculty" : "cohort");
-      return;
-    }
     if (step === "faculty") {
       setStep("role");
       return;
@@ -219,14 +208,15 @@ export function Setup({
       return;
     }
     if (step === "cohort") {
+      if (!cohorts.some((choice) => choice.division === picked)) return;
       saveCohort(picked);
       saveRole("student");
       onPickCohort?.(picked);
-      setStep("theme");
+      finish();
       return;
     }
     if (step === "faculty") {
-      if (name) setStep("theme");
+      if (name) finish();
       return;
     }
   }
@@ -239,6 +229,7 @@ export function Setup({
     return true;
   }
 
+  /** Saves role and cohort or faculty. The theme passed in is the saved one, so it is kept as is. */
   function finish() {
     if (!role || !canAdvance()) return;
     saveRole(role);
@@ -248,20 +239,21 @@ export function Setup({
   }
 
   return (
-    <main className={`mx-auto flex min-h-dvh flex-col px-5 py-5 sm:px-6 ${step === "theme" ? "max-w-4xl" : "max-w-lg"}`}>
-      <div key={step} className="rise flex flex-1 flex-col justify-center">
-        <p className="text-muted-foreground font-mono text-[11px] tracking-[0.22em] uppercase">
-          {index + 1} of {steps.length}
+    <main className="mx-auto flex min-h-dvh max-w-lg flex-col px-4 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-6">
+      {/* Phone: anchored to the top third so lists do not jump. Wider: centred. */}
+      <div key={step} className="rise flex flex-1 flex-col pt-[10dvh] sm:justify-center sm:pt-0">
+        <p className="text-muted-foreground text-meta tabular-nums">
+          Step {index + 1} of {steps.length}
         </p>
-        <h1 className="mt-3 text-3xl font-medium tracking-tight">{title}</h1>
-        <p className="text-muted-foreground mt-2 text-sm">{note}</p>
+        <h1 className="text-headline mt-2 tracking-tight sm:text-3xl sm:leading-tight">{title}</h1>
+        <p className="text-muted-foreground mt-2 text-[15px] leading-[22px]">{note}</p>
         {step === "role" && (
           <div className="mt-8 flex flex-col gap-3">
             {readStoredCohort() && (
               <div className="rounded-xl border border-border/70 bg-card/60 p-3.5 flex items-center justify-between">
                 <div className="flex flex-col text-left">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
-                    Saved Timetable
+                  <span className="text-meta text-muted-foreground">
+                    Saved timetable
                   </span>
                   <span className="text-sm font-medium text-foreground">
                     {cohortLabel(readStoredCohort())}
@@ -276,7 +268,7 @@ export function Setup({
                     onPickCohort?.(c);
                     onDone({ role: "student", cohort: c, faculty: "" });
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-foreground text-background px-3 py-1.5 text-xs font-medium hover:opacity-90 transition-opacity cursor-pointer"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-foreground px-4 text-[15px] font-medium text-background transition-transform active:scale-[0.97] cursor-pointer"
                 >
                   <span>Open</span>
                   <ArrowRight className="size-3.5" />
@@ -305,7 +297,7 @@ export function Setup({
                     >
                       <div className="flex flex-col text-left">
                         <span className="font-medium text-base sm:text-lg">{option.label}</span>
-                        <span className={`text-xs ${selected ? "text-background/80" : "text-muted-foreground"}`}>{option.desc}</span>
+                        <span className={`text-meta ${selected ? "text-background" : "text-muted-foreground"}`}>{option.desc}</span>
                       </div>
                       <ChoiceMark selected={selected} />
                     </button>
@@ -329,7 +321,7 @@ export function Setup({
                     onPickBatch?.(choice.course, choice.batch);
                     setStep("cohort");
                   }}
-                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-border px-4 py-3 text-left text-base font-medium tracking-tight hover:bg-muted"
+                  className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border border-border px-4 py-3 text-left text-base font-medium tracking-tight tabular-nums hover:bg-muted"
                 >
                   {choice.course} {choice.batch}
                   <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -341,8 +333,8 @@ export function Setup({
         {step === "cohort" && (
           <div className="mt-8 flex flex-col gap-3">
             {program && year && (
-              <div className="flex items-center justify-between px-1 text-xs text-muted-foreground">
-                <span className="font-medium text-foreground">{program} · {year}</span>
+              <div className="flex items-center justify-between px-1 text-meta text-muted-foreground">
+                <span className="font-medium text-foreground tabular-nums">{program} {year}</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -351,7 +343,7 @@ export function Setup({
                     setPicked("");
                     setStep("batch");
                   }}
-                  className="text-xs text-primary hover:underline"
+                  className="min-h-11 px-2 text-meta text-foreground underline-offset-4 hover:underline"
                 >
                   Different batch
                 </button>
@@ -393,14 +385,14 @@ export function Setup({
                 <button
                   type="button"
                   onClick={goNext}
-                  className="mt-2 w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+                  className="mt-2 h-12 w-full rounded-xl bg-primary text-[15px] font-medium text-primary-foreground transition-transform active:scale-[0.97]"
                 >
-                  Continue to Theme
+                  Continue
                 </button>
               </div>
             ) : (
-              <div className="flex flex-col items-center gap-4 w-full">
-                <div ref={googleBtnRef} className="min-h-12 flex justify-center w-full" />
+              <div className="flex flex-col items-center gap-3 w-full">
+                <div ref={googleBtnRef} className="min-h-11 flex justify-center w-full" />
                 {authLoading && (
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <span className="size-4 animate-spin rounded-full border-2 border-foreground border-t-transparent" />
@@ -476,59 +468,29 @@ export function Setup({
             )}
           </div>
         )}
-        {step === "theme" && (
-          <>
-            <div className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-              {themes.map((item) => {
-                const selected = theme === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => onTheme(item.id)}
-                    className={choiceClass(selected, "flex-col items-stretch px-3 py-3")}
-                  >
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="flex shrink-0 gap-1" aria-hidden="true">
-                        {item.swatch.map((color) => (
-                          <span key={color} className="size-3 rounded-full border border-black/10" style={{ background: color }} />
-                        ))}
-                      </span>
-                      <ChoiceMark selected={selected} />
-                    </span>
-                    <span className="text-sm font-medium">{item.name}</span>
-                    <span className={`text-xs ${selected ? "text-background/70" : "text-muted-foreground"}`}>{item.blurb}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-8 grid gap-2">
-              <ColorSwitch on={colors} onChange={onColors} />
-              {colors && <ColorSwitch on={bold} onChange={onBold} title="Bold colours" testId="bold-toggle" />}
-              <MeetChoice action={meet} onChange={onMeet} />
-            </div>
-          </>
-        )}
       </div>
-      <div className="mt-8 flex justify-between border-t border-border pt-4">
+      {/* Back and Continue stay on screen; Continue is the primary action. Signed-in faculty use the card's Continue. */}
+      <div className="sticky bottom-0 -mx-4 mt-8 flex items-center gap-3 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:px-0">
         <button
           type="button"
-          className="text-muted-foreground hover:text-foreground text-sm disabled:opacity-0"
+          className="min-h-11 px-2 text-[15px] text-muted-foreground hover:text-foreground disabled:invisible"
           disabled={index === 0}
           onClick={goBack}
         >
           Back
         </button>
-        {step === "theme" ? (
-          <button type="button" className="rounded-md bg-foreground px-4 py-2 text-sm text-background" onClick={finish}>
-            Save
+        {step === "cohort" ? (
+          <button
+            type="button"
+            data-testid="setup-continue"
+            className="ml-auto h-12 flex-1 rounded-xl bg-foreground px-5 text-[15px] font-medium text-background transition-transform active:scale-[0.97] disabled:opacity-45 sm:flex-none"
+            disabled={!canAdvance()}
+            aria-disabled={!canAdvance()}
+            onClick={goNext}
+          >
+            Continue
           </button>
-        ) : (
-          <button type="button" className="rounded-md bg-foreground px-4 py-2 text-sm text-background disabled:opacity-40" disabled={!canAdvance()} onClick={goNext}>
-            Next
-          </button>
-        )}
+        ) : null}
       </div>
       <SiteFooter className="mt-8" status={false} credits={false} />
     </main>
@@ -536,7 +498,7 @@ export function Setup({
 }
 
 function choiceClass(selected: boolean, extra: string) {
-  return `flex w-full justify-between gap-3 rounded-lg border text-left tracking-tight ${extra} ${
+  return `flex min-h-12 w-full justify-between gap-3 rounded-xl border text-left tracking-tight ${extra} ${
     selected ? "border-transparent bg-foreground text-background" : "border-border hover:bg-muted"
   }`;
 }

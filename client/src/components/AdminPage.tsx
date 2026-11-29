@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, Copy } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, Check, Copy, Share2 } from "lucide-react";
 import { fetchBootstrap } from "@/lib/api";
 import { fetchCurrentAuth } from "@/lib/auth";
 import {
@@ -45,8 +45,89 @@ function shortDate(value: string | null) {
   return Number.isNaN(date.getTime()) ? "Never" : date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
+type ConfirmRequest = { title: string; body: string; action: string; danger?: boolean; resolve: (ok: boolean) => void };
+
+/** In-app confirm in place of `window.confirm`: `ask` resolves true on the action, false on Cancel, Escape or the scrim. */
+function useConfirm(): [(request: Omit<ConfirmRequest, "resolve">) => Promise<boolean>, ReactNode] {
+  const [request, setRequest] = useState<ConfirmRequest | null>(null);
+  const ask = useCallback(
+    (next: Omit<ConfirmRequest, "resolve">) =>
+      new Promise<boolean>((resolve) => {
+        setRequest({ ...next, resolve });
+      }),
+    [],
+  );
+  const close = (ok: boolean) => {
+    request?.resolve(ok);
+    setRequest(null);
+  };
+  return [ask, request ? <ConfirmSheet request={request} onClose={close} /> : null];
+}
+
+/** A bottom sheet on a phone, a centred dialog from `sm`. Focus starts on Cancel, the safe choice. */
+function ConfirmSheet({ request, onClose }: { request: ConfirmRequest; onClose: (ok: boolean) => void }) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    cancelRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      previous?.focus();
+    };
+    // onClose changes each render; the sheet only needs this once per request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request]);
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 animate-in fade-in duration-200 sm:items-center sm:p-4"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose(false);
+      }}
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-title"
+        aria-describedby="confirm-body"
+        data-testid="confirm-sheet"
+        className="menu-pop-up w-full max-w-md rounded-t-3xl border border-border bg-card px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-3xl sm:p-6"
+      >
+        <span className="mx-auto mb-4 block h-1 w-9 rounded-full bg-input sm:hidden" aria-hidden="true" />
+        <h2 id="confirm-title" className="text-title">{request.title}</h2>
+        <p id="confirm-body" className="mt-2 text-[15px] leading-[22px] text-muted-foreground">{request.body}</p>
+        <div className="mt-6 grid grid-cols-2 gap-2">
+          <button
+            ref={cancelRef}
+            type="button"
+            onClick={() => onClose(false)}
+            className="h-12 rounded-xl border border-input text-[15px] font-medium hover:bg-muted active:scale-[0.97]"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            data-testid="confirm-action"
+            onClick={() => onClose(true)}
+            className={`h-12 rounded-xl text-[15px] font-medium active:scale-[0.97] ${
+              request.danger ? "border border-danger/40 bg-danger-soft text-danger" : "bg-foreground text-background"
+            }`}
+          >
+            {request.action}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Visiting faculty codes: add a name, reset (shows the new code once), deactivate. */
 function FacultyCodesPanel() {
+  const [confirm, confirmSheet] = useConfirm();
+  const [shared, setShared] = useState(false);
   const [codes, setCodes] = useState<FacultyCodeEntry[]>([]);
   const [known, setKnown] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
@@ -72,7 +153,15 @@ function FacultyCodesPanel() {
   }, [codes, known]);
 
   async function reset(name: string, existing: boolean) {
-    if (existing && !window.confirm(`Make a new code for ${name}? The old code stops working and they are signed out.`)) return;
+    if (
+      existing &&
+      !(await confirm({
+        title: `New code for ${name}?`,
+        body: "The old code stops working and they are signed out.",
+        action: "Make new code",
+      }))
+    )
+      return;
     setError("");
     setBusy(`reset-${name}`);
     try {
@@ -80,6 +169,7 @@ function FacultyCodesPanel() {
       setCodes(result.codes);
       setShown({ name: result.name || name, code: result.code });
       setCopied(false);
+      setShared(false);
       if (!existing) setDraft("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "The code could not be saved.");
@@ -89,7 +179,15 @@ function FacultyCodesPanel() {
   }
 
   async function deactivate(name: string) {
-    if (!window.confirm(`Turn off the code for ${name}? They are signed out everywhere.`)) return;
+    if (
+      !(await confirm({
+        title: `Turn off the code for ${name}?`,
+        body: "They are signed out everywhere.",
+        action: "Turn off",
+        danger: true,
+      }))
+    )
+      return;
     setError("");
     setBusy(`off-${name}`);
     try {
@@ -113,6 +211,26 @@ function FacultyCodesPanel() {
     }
   }
 
+  /** Sends the name and code through the phone's share sheet; without one, copies the same message. */
+  async function shareCode() {
+    if (!shown) return;
+    const text = `Your Aayam sign-in code is ${shown.code}. Open ${window.location.origin}, choose Faculty, tap "I have a 6-digit code", and enter your name as on the timetable (${shown.name}) and this code.`;
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: "Aayam sign-in code", text });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setShared(true);
+    } catch {
+      setShared(false);
+    }
+  }
+
   const draftName = draft.trim();
   const draftExists = codes.some((item) => item.name.toLowerCase() === draftName.toLowerCase());
 
@@ -127,14 +245,29 @@ function FacultyCodesPanel() {
         <div className="grid gap-2 rounded-2xl border border-foreground p-4" role="status">
           <p className="text-sm">Code for <span className="font-medium">{shown.name}</span></p>
           <div className="flex items-center gap-3">
-            <span className="font-mono text-2xl tracking-[0.3em]">{shown.code}</span>
-            <button type="button" onClick={() => void copyCode()} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs hover:bg-muted">
-              {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-              {copied ? "Copied" : "Copy"}
+            <span className="text-2xl font-bold tracking-[0.3em] tabular-nums">{shown.code}</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              data-testid="share-code"
+              onClick={() => void shareCode()}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-foreground px-3 text-[15px] font-medium text-background active:scale-[0.97]"
+            >
+              {shared ? <Check className="size-4" aria-hidden="true" /> : <Share2 className="size-4" aria-hidden="true" />}
+              {shared ? "Message copied" : "Share code"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void copyCode()}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-input px-3 text-[15px] font-medium hover:bg-muted active:scale-[0.97]"
+            >
+              {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+              {copied ? "Copied" : "Copy code"}
             </button>
           </div>
-          <p className="text-xs text-muted-foreground">Write it down or send it now. It cannot be shown again; reset to make a new one.</p>
-          <button type="button" onClick={() => setShown(null)} className="justify-self-start text-xs text-muted-foreground hover:text-foreground">
+          <p className="text-meta text-muted-foreground">Write it down or send it now. It cannot be shown again; reset to make a new one.</p>
+          <button type="button" onClick={() => setShown(null)} className="min-h-11 justify-self-start text-meta text-muted-foreground hover:text-foreground">
             Done
           </button>
         </div>
@@ -189,11 +322,13 @@ function FacultyCodesPanel() {
         <p className="text-sm text-muted-foreground">No codes yet.</p>
       )}
       {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
+      {confirmSheet}
     </section>
   );
 }
 
 export function AdminPage({ onHome }: { onHome: () => void }) {
+  const [confirm, confirmSheet] = useConfirm();
   const [ready, setReady] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   /** A Google faculty allowed to manage visiting-faculty codes, without the admin password. */
@@ -320,7 +455,15 @@ export function AdminPage({ onHome }: { onHome: () => void }) {
   }
 
   async function removeNotice(id: string) {
-    if (!window.confirm("Delete this notice for everyone?")) return;
+    if (
+      !(await confirm({
+        title: "Delete this notice?",
+        body: "It is removed for everyone.",
+        action: "Delete",
+        danger: true,
+      }))
+    )
+      return;
     setError("");
     setNote("");
     setBusy(`delete-${id}`);
@@ -645,6 +788,7 @@ export function AdminPage({ onHome }: { onHome: () => void }) {
 
       {error ? <p className="mt-6 text-sm text-danger" role="alert">{error}</p> : null}
       {note ? <p className="mt-6 text-sm text-muted-foreground" role="status">{note}</p> : null}
+      {confirmSheet}
     </main>
   );
 }

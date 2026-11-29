@@ -26,6 +26,8 @@ function scopeParams(who: Who | null) {
 }
 
 const OFFLINE_KEY = "timetable-app-last-bootstrap";
+/** `sync.lastError` on the saved copy shown with no network. The offline banner looks for it. */
+export const OFFLINE_ERROR = "You are offline.";
 
 /**
  * GET /api/bootstrap. Sends If-None-Match so an unchanged timetable costs a 304.
@@ -40,7 +42,7 @@ export async function fetchBootstrap(who: Who | null): Promise<BootstrapResponse
     res = await fetch(`${API_BASE}/api/bootstrap${key ? `?${key}` : ""}`, { headers });
   } catch {
     const saved = cached?.key === key ? cached.body : await readSaved(key);
-    if (saved) return { ...saved, sync: { ...saved.sync, refreshing: false, lastError: "You are offline." } };
+    if (saved) return { ...saved, sync: { ...saved.sync, refreshing: false, lastError: OFFLINE_ERROR } };
     throw new Error("You are offline, and there is no saved timetable yet.");
   }
   if (res.status === 304 && cached) return cached.body;
@@ -174,6 +176,32 @@ export async function signInFaculty(): Promise<FacultySignIn | null> {
   } finally {
     waiting.delete(state);
   }
+}
+
+/**
+ * Visiting faculty sign-in: the name on the sheet and the 6-digit code an admin gave them.
+ * POST /api/auth/code answers like /api/auth/google (with `email: ""`); the token is checked with
+ * /api/auth/me and saved exactly like the Google path, so the rest of the app cannot tell them apart.
+ */
+export async function signInWithCode(name: string, code: string): Promise<{ token: string; faculty: FacultyPick }> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/api/auth/code`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "omit",
+      body: JSON.stringify({ name: name.trim(), code: code.trim() }),
+    });
+  } catch {
+    throw new Error("You are offline. Connect and try again.");
+  }
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; token?: string; faculty?: string; email?: string; error?: string };
+  if (!res.ok || !data.ok || typeof data.token !== "string" || !data.faculty) {
+    throw new Error(data.error || "That name and code do not match.");
+  }
+  const faculty = (await facultyMe(data.token)) ?? { faculty: data.faculty, email: data.email ?? "" };
+  await saveFaculty(faculty, data.token);
+  return { token: data.token, faculty };
 }
 
 /** Calendar feed links, same as client/src/lib/calendar.ts but without window.location. */

@@ -14,7 +14,7 @@ const DEADZONE = 4;
 const SLOP = 10;
 const RUBBER = 0.55;
 const SIZES = {
-  sm: { height: 28, font: 12, pad: 10, min: 36 },
+  sm: { height: 28, font: 13, pad: 10, min: 36 },
   md: { height: 36, font: 13, pad: 14, min: 44 },
   lg: { height: 44, font: 14, pad: 18, min: 48 },
 };
@@ -112,6 +112,8 @@ export default function RubberSegment({
   const handoff = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const drag = useRef<DragState | null>(null);
   const gen = useRef(0);
+  // The item an arrow key picked. Focused again after the parent re-renders, so focus follows the selection.
+  const focusAfter = useRef<number | null>(null);
 
   const edgeL = useMotionValue(0);
   const edgeR = useMotionValue(0);
@@ -161,6 +163,13 @@ export default function RubberSegment({
       committed.current = index;
       jumpTo(index);
     }
+    const want = focusAfter.current;
+    if (want === null) return;
+    focusAfter.current = null;
+    const el = itemRefs.current[want];
+    const active = document.activeElement;
+    // Only when focus is still in this control or was dropped to the page, never stolen from elsewhere.
+    if (el && active !== el && (!active || active === document.body || trackRef.current?.contains(active))) el.focus();
   });
 
   useEffect(
@@ -337,9 +346,19 @@ export default function RubberSegment({
     if (next === null) return;
     event.preventDefault();
     if (next === index) return;
-    commit(next);
-    jumpTo(next);
+    const from = committed.current;
+    focusAfter.current = next;
     itemRefs.current[next]?.focus();
+    commit(next);
+    travel(from, next);
+  };
+
+  /** A click with no pointer (screen reader activation, or Enter/Space) picks that item. */
+  const handleClick = (event: { detail: number }, i: number) => {
+    if (disabled || event.detail !== 0 || i === committed.current) return;
+    const from = committed.current;
+    commit(i);
+    travel(from, i);
   };
 
   const preset = SIZES[size] || SIZES.md;
@@ -385,6 +404,7 @@ export default function RubberSegment({
           className="rubber-segment__item"
           onPointerDown={(event) => handlePointerDown(event, i)}
           onKeyDown={handleKeyDown}
+          onClick={(event) => handleClick(event, i)}
         >
           {item.icon}
           {item.label}

@@ -45,14 +45,14 @@ export function StudentNoticeBar({ notices, optedIn }: { notices: Notice[]; opte
   if (!newest) return null;
 
   return (
-    <div role="status" data-testid="student-notice" className="flex items-start gap-3 border-b border-border bg-muted/40 px-3 py-3 text-sm sm:px-6">
+    <div role="status" data-testid="student-notice" className="flex items-start gap-3 border-b border-border bg-muted/40 px-4 py-3 text-body sm:px-6">
       <div className="min-w-0 flex-1">
-        <p className="font-medium">{newest.title}</p>
-        <p className="mt-0.5 text-muted-foreground">{newest.body}</p>
+        <p className="font-bold">{newest.title}</p>
+        <p className="mt-0.5 max-w-prose text-muted-foreground">{newest.body}</p>
       </div>
       <button
         type="button"
-        className="shrink-0 text-xs text-muted-foreground hover:text-foreground"
+        className="-my-1.5 min-h-11 shrink-0 rounded-lg px-3 text-meta font-semibold text-foreground hover:bg-muted sm:min-h-9"
         onClick={() => {
           const next = new Set(dismissed);
           next.add(noticeKey(newest));

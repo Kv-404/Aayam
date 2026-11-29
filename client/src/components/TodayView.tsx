@@ -41,20 +41,25 @@ export function TodayView({
   const dated = visible.filter((lecture) => lecture.date);
   const date = dated[0]?.date ?? today;
   if (visible.length === 0) {
-    return <p className="py-8 text-sm text-muted-foreground">Nothing matches this day.</p>;
+    return (
+      <div className="flex flex-col items-center py-16 text-center" data-testid="free-day">
+        <p className="text-title">Free day</p>
+        <p className="mt-1 text-[15px] leading-[22px] text-muted-foreground">No classes on this day.</p>
+      </div>
+    );
   }
   const todayHeading = date === today;
   return (
     <div className="rise">
       <div className="flex items-center justify-between mb-2 sm:mb-4">
-        <h2 className={todayHeading ? "text-foreground" : "text-muted-foreground"}>
+        <h2 className={todayHeading ? "text-foreground" : "text-muted-foreground"} aria-current={todayHeading ? "date" : undefined}>
           <span className="font-sans text-sm font-semibold tracking-normal sm:hidden">
             {formatCalendarDate(date)}
-            {todayHeading && <span className="ml-2 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">Today</span>}
+            {todayHeading && <span className="ml-2 inline-flex items-center rounded-full bg-primary/10 px-2 text-[13px] leading-[18px] font-medium text-primary">Today</span>}
           </span>
-          <span className="hidden font-mono text-[11px] font-medium tracking-[0.22em] uppercase sm:inline">
+          <span className="hidden text-sm font-semibold tabular-nums sm:inline">
             {formatLongDate(date)}
-            {todayHeading && <span className="ml-2 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 font-sans text-[11px] font-medium normal-case tracking-normal text-primary">Today</span>}
+            {todayHeading && <span className="ml-2 inline-flex items-center rounded-full bg-primary/10 px-2 text-[13px] leading-[18px] font-medium text-primary">Today</span>}
           </span>
         </h2>
         {(onPrevDay || onNextDay) && (
@@ -63,17 +68,17 @@ export function TodayView({
               type="button"
               onClick={onPrevDay}
               aria-label="Previous day"
-              className="inline-flex size-9 items-center justify-center rounded-md border border-border/40 bg-muted/30 text-muted-foreground hover:bg-muted hover:text-foreground active:scale-95 transition-all"
+              className="inline-flex size-11 items-center justify-center rounded-xl border border-border bg-muted/30 text-muted-foreground hover:bg-muted hover:text-foreground active:scale-[0.97] transition-all"
             >
-              <ChevronLeft className="size-3.5" />
+              <ChevronLeft className="size-4" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={onNextDay}
               aria-label="Next day"
-              className="inline-flex size-9 items-center justify-center rounded-md border border-border/40 bg-muted/30 text-muted-foreground hover:bg-muted hover:text-foreground active:scale-95 transition-all"
+              className="inline-flex size-11 items-center justify-center rounded-xl border border-border bg-muted/30 text-muted-foreground hover:bg-muted hover:text-foreground active:scale-[0.97] transition-all"
             >
-              <ChevronRight className="size-3.5" />
+              <ChevronRight className="size-4" aria-hidden="true" />
             </button>
           </div>
         )}
@@ -104,7 +109,7 @@ export function TodayView({
               >
                 <div className="flex items-center gap-2 sm:hidden">
                   <div className="h-px flex-1 bg-border/60" />
-                  <span className="rounded-full border border-border/40 bg-muted/50 px-2.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
+                  <span className="rounded-full border border-border/40 bg-muted/50 px-2.5 text-[13px] leading-[18px] font-medium tabular-nums text-muted-foreground">
                     {item.lecture.subject.replace(/ break$/i, "")} · {formatCompactRange(item.lecture.startLabel, item.lecture.endLabel)}
                   </span>
                   <div className="h-px flex-1 bg-border/60" />
@@ -142,7 +147,7 @@ export function TodayView({
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     {!allDayOff && (
-                      <p className="font-mono text-[11px] text-muted-foreground sm:hidden" aria-label={`${item.lecture.startLabel} to ${item.lecture.endLabel}`}>
+                      <p className="text-[13px] leading-[18px] tabular-nums text-muted-foreground sm:hidden" aria-label={`${item.lecture.startLabel} to ${item.lecture.endLabel}`}>
                         {formatCompactRange(item.lecture.startLabel, item.lecture.endLabel)}
                       </p>
                     )}
@@ -152,7 +157,7 @@ export function TodayView({
                       </p>
                       {showStatus && <StatusBadge status={item.lecture.displayStatus} label={badgeText(item.lecture.displayStatus, item.lecture.subject)} />}
                     </div>
-                    {showDivision && <p className="text-[11px] text-muted-foreground">{showFaculty ? cohortLabel(item.lecture.division) : `${cohortLabel(item.lecture.division)} · ${item.lecture.batch}`}</p>}
+                    {showDivision && <p className="text-[13px] leading-[18px] text-muted-foreground">{showFaculty ? cohortLabel(item.lecture.division) : `${cohortLabel(item.lecture.division)} · ${item.lecture.batch}`}</p>}
                   </div>
                   <div className="flex shrink-0 items-start gap-2">
                     {live && <NowMark />}

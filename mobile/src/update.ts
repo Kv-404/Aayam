@@ -1,4 +1,5 @@
-import { Alert, Linking, Platform } from "react-native";
+import { useEffect, useState } from "react";
+import { Platform } from "react-native";
 import Constants from "expo-constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -9,8 +10,15 @@ const SNOOZE = "timetable-app-update-snooze"; // JSON { version, until }
 const LAST_CHECK = "timetable-app-update-checked";
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 const SNOOZE_MS = 3 * 24 * 60 * 60 * 1000;
+export const REPO_URL = "https://github.com/Kv-404/Aayam";
 
-type Release = { tag_name: string; draft: boolean; html_url: string; assets: { name: string; browser_download_url: string }[] };
+type Release = { tag_name: string; draft: boolean; prerelease?: boolean; html_url: string; body?: string | null; assets: { name: string; browser_download_url: string }[] };
+
+export type UpdateCheck =
+  | { state: "latest"; version: string; notes?: string }
+  | { state: "available"; version: string; url: string; notes?: string }
+  | { state: "offline" }
+  | { state: "error" };
 
 function parse(version: string) {
   return version.replace(/^app-v|^v/, "").split(".").map((part) => Number.parseInt(part, 10) || 0);
@@ -26,30 +34,113 @@ export function isNewer(candidate: string, current: string) {
   return false;
 }
 
-/** Looks for a newer app release on GitHub and offers to download it. Quiet when offline. */
-export async function checkForAppUpdate(force = false) {
+/** "Aayam 1.3.0 (5)": the installed build, from app.json as built. */
+export function appVersion() {
+  const version = Constants.expoConfig?.version ?? "";
+  const code = Constants.expoConfig?.android?.versionCode;
+  return { version, code: typeof code === "number" ? code : null, label: `Aayam ${version}${typeof code === "number" ? ` (${code})` : ""}` };
+}
+
+// One answer shared by the banner and Settings › About, so a check from one shows in the other.
+let lastResult: (UpdateCheck & { at: number }) | null = null;
+// The current version's release body, kept for What's new.
+let currentNotes: string | undefined;
+const listeners = new Set<() => void>();
+const publish = (result: UpdateCheck) => {
+  lastResult = { ...result, at: Date.now() };
+  for (const listener of listeners) listener();
+};
+
+/** Asks GitHub for the newest `app-v*` release. Never shows anything; the caller decides. */
+export async function checkNow(): Promise<UpdateCheck> {
+  const current = appVersion().version;
+  let res: Response;
+  try {
+    res = await fetch(RELEASES, { headers: { Accept: "application/vnd.github+json" } });
+  } catch {
+    const result: UpdateCheck = { state: "offline" };
+    publish(result);
+    return result;
+  }
+  try {
+    if (!res.ok || !current) throw new Error(`GitHub ${res.status}`);
+    const releases = (await res.json()) as Release[];
+    const apps = releases.filter((release) => !release.draft && !release.prerelease && release.tag_name.startsWith("app-v"));
+    const mine = apps.find((release) => release.tag_name === `app-v${current}`);
+    if (mine?.body?.trim()) currentNotes = mine.body.trim();
+    const latest = apps[0];
+    let result: UpdateCheck;
+    if (latest && isNewer(latest.tag_name, current)) {
+      const apk = latest.assets.find((asset) => asset.name.endsWith(".apk"));
+      result = { state: "available", version: latest.tag_name.replace(/^app-v/, ""), url: apk?.browser_download_url ?? latest.html_url, notes: latest.body?.trim() || undefined };
+    } else result = { state: "latest", version: current, notes: currentNotes };
+    publish(result);
+    return result;
+  } catch {
+    const result: UpdateCheck = { state: "error" };
+    publish(result);
+    return result;
+  }
+}
+
+/** The polite check on open and on return: at most every 6 h, Android only. Quiet when offline. */
+export async function checkForAppUpdate() {
   if (Platform.OS !== "android") return;
-  const current = Constants.expoConfig?.version;
-  if (!current) return;
   try {
     const now = Date.now();
-    if (!force && now - Number((await AsyncStorage.getItem(LAST_CHECK)) ?? 0) < CHECK_EVERY_MS) return;
+    if (now - Number((await AsyncStorage.getItem(LAST_CHECK)) ?? 0) < CHECK_EVERY_MS) return;
     await AsyncStorage.setItem(LAST_CHECK, String(now));
-    const res = await fetch(RELEASES, { headers: { Accept: "application/vnd.github+json" } });
-    if (!res.ok) return;
-    const releases = (await res.json()) as Release[];
-    const latest = releases.find((release) => !release.draft && release.tag_name.startsWith("app-v"));
-    if (!latest || !isNewer(latest.tag_name, current)) return;
-    const version = latest.tag_name.replace(/^app-v/, "");
-    const snooze = JSON.parse((await AsyncStorage.getItem(SNOOZE)) ?? "null") as { version: string; until: number } | null;
-    if (!force && snooze?.version === version && snooze.until > now) return;
-    const apk = latest.assets.find((asset) => asset.name.endsWith(".apk"));
-    const url = apk?.browser_download_url ?? latest.html_url;
-    Alert.alert(`Aayam ${version} is out`, "Download the update and open it to install over this version. Your class and settings stay.", [
-      { text: "Later", style: "cancel", onPress: () => void AsyncStorage.setItem(SNOOZE, JSON.stringify({ version, until: now + SNOOZE_MS })) },
-      { text: "Download", onPress: () => void Linking.openURL(url) },
-    ]);
   } catch {
-    // Offline or GitHub rate limit: try again next time.
+    return;
   }
+  await checkNow();
+}
+
+/** "Later" on the banner: hide this version for 3 days. Settings › About still shows it. */
+export async function snoozeUpdate(version: string) {
+  await AsyncStorage.setItem(SNOOZE, JSON.stringify({ version, until: Date.now() + SNOOZE_MS })).catch(() => undefined);
+  for (const listener of listeners) listener();
+}
+
+async function snoozed(version: string) {
+  try {
+    const snooze = JSON.parse((await AsyncStorage.getItem(SNOOZE)) ?? "null") as { version: string; until: number } | null;
+    return snooze?.version === version && snooze.until > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+/** The last check result, live. */
+export function useUpdateCheck() {
+  const [result, setResult] = useState(lastResult);
+  useEffect(() => {
+    const listener = () => setResult(lastResult);
+    listeners.add(listener);
+    listener();
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
+  return result;
+}
+
+/** The banner's update: a newer version that is not snoozed. */
+export function useUpdateBanner() {
+  const result = useUpdateCheck();
+  const [show, setShow] = useState<{ version: string; url: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    const update = () => {
+      if (result?.state !== "available") return setShow(null);
+      void snoozed(result.version).then((hidden) => live && setShow(hidden ? null : { version: result.version, url: result.url }));
+    };
+    update();
+    listeners.add(update);
+    return () => {
+      live = false;
+      listeners.delete(update);
+    };
+  }, [result]);
+  return show;
 }

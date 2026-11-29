@@ -6,10 +6,12 @@ export interface DatabaseStatusProps {
   showLabel?: boolean;
   /** Dot and label as plain text, no pill. */
   plain?: boolean;
+  /** Render nothing unless the database cannot be reached. */
+  errorOnly?: boolean;
   className?: string;
 }
 
-export function DatabaseStatus({ showLabel: labelProp = false, plain = false, className = "" }: DatabaseStatusProps) {
+export function DatabaseStatus({ showLabel: labelProp = false, plain = false, errorOnly = false, className = "" }: DatabaseStatusProps) {
   const showLabel = labelProp || plain;
   const [forceCount, setForceCount] = useState(0);
 
@@ -28,12 +30,14 @@ export function DatabaseStatus({ showLabel: labelProp = false, plain = false, cl
         ? "disconnected"
         : "connected";
 
+  if (errorOnly && state !== "disconnected") return null;
+
   const label =
     state === "connected"
       ? "Database connected"
       : state === "connecting"
         ? "Connecting to database"
-        : "Database not connected";
+        : "Database not connected. Tap to check again";
 
   const dotColor =
     state === "connected"

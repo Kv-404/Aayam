@@ -4,7 +4,7 @@ import { requestCodeSession, type FacultySignIn } from "@/lib/auth";
 
 /**
  * Visiting faculty sign-in: the name on the sheet and the 6-digit code an admin gave them. Folded
- * behind a link so the Google button stays the main path. `save: false` keeps nothing in this browser.
+ * behind a full-width secondary button under Google, which stays the main path. `save: false` keeps nothing in this browser.
  */
 export function FacultyCodeForm({
   onSignedIn,
@@ -26,10 +26,11 @@ export function FacultyCodeForm({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`inline-flex items-center gap-1.5 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground ${className}`}
+        data-testid="faculty-code-open"
+        className={`inline-flex h-11 w-full max-w-[320px] items-center justify-center gap-2 rounded-xl border border-input bg-transparent px-4 text-[15px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.97] ${className}`}
       >
-        <KeyRound className="size-3.5" aria-hidden="true" />
-        Visiting faculty? Sign in with a code
+        <KeyRound className="size-4" aria-hidden="true" />
+        I have a 6-digit code
       </button>
     );
   }
@@ -38,7 +39,7 @@ export function FacultyCodeForm({
 
   return (
     <form
-      className={`grid w-full max-w-xs gap-2 text-left ${className}`}
+      className={`grid w-full max-w-[320px] gap-2 text-left ${className}`}
       onSubmit={async (event) => {
         event.preventDefault();
         if (!ready || busy) return;
@@ -55,15 +56,16 @@ export function FacultyCodeForm({
         }
       }}
     >
-      <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Sign in with a code</p>
+      <p className="text-meta text-muted-foreground">Sign in with the code an admin gave you.</p>
       <input
+        autoFocus
         value={name}
         onChange={(event) => setName(event.target.value)}
-        placeholder="Your name on the timetable, e.g. VF1"
+        placeholder="Your name as on the timetable"
         aria-label="Faculty name"
         autoComplete="username"
         maxLength={80}
-        className="rounded-lg border border-border bg-transparent px-3 py-2.5 text-sm outline-none focus:border-foreground"
+        className="h-11 rounded-xl border border-input bg-transparent px-3 text-base outline-none focus:border-foreground sm:text-[15px]"
       />
       <input
         value={code}
@@ -73,13 +75,18 @@ export function FacultyCodeForm({
         inputMode="numeric"
         autoComplete="one-time-code"
         pattern="\d{6}"
-        className="rounded-lg border border-border bg-transparent px-3 py-2.5 text-sm tracking-[0.3em] outline-none focus:border-foreground"
+        className="h-11 rounded-xl border border-input bg-transparent px-3 text-base tracking-[0.3em] tabular-nums outline-none focus:border-foreground sm:text-[15px]"
       />
-      <button type="submit" disabled={!ready || busy} className="rounded-lg bg-foreground px-3 py-2.5 text-sm text-background disabled:opacity-40">
+      <button
+        type="submit"
+        disabled={!ready || busy}
+        aria-disabled={!ready || busy}
+        className="h-11 rounded-xl bg-foreground px-4 text-[15px] font-medium text-background transition-transform active:scale-[0.97] disabled:opacity-45"
+      >
         {busy ? "Checking…" : "Sign in"}
       </button>
       {error ? (
-        <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-soft p-3 text-xs text-danger" role="alert">
+        <div className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-meta text-danger" role="alert">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           <span>{error}</span>
         </div>

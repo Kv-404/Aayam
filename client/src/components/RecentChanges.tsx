@@ -39,14 +39,35 @@ function detailRows(change: ChangeEvent) {
   });
 }
 
+function shiftDay(iso: string, days: number) {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** "Today", "Yesterday" or "Tomorrow" for a lecture date near today, else the weekday and date. */
+function dayLabel(change: ChangeEvent, today?: string) {
+  if (!change.date) return "Not tied to a day";
+  const date = `${change.weekday ? `${change.weekday} · ` : ""}${formatCalendarDate(change.date)}`;
+  if (!today) return date;
+  const near = change.date === today ? "Today" : change.date === shiftDay(today, -1) ? "Yesterday" : change.date === shiftDay(today, 1) ? "Tomorrow" : "";
+  return near ? `${near} · ${formatCalendarDate(change.date)}` : date;
+}
+
 export function RecentChanges({
   changes,
   timeZone,
   empty,
+  today,
+  seenId,
 }: {
   changes: ChangeEvent[];
   timeZone: string;
   empty?: string;
+  /** Today's ISO date in the sheet's zone, for the Today and Yesterday headings. */
+  today?: string;
+  /** Entries with a higher id are new since the last visit and get a dot. */
+  seenId?: number | null;
 }) {
   const ordered = [...changes].sort(
     (a, b) => (b.date ?? "").localeCompare(a.date ?? "") || b.detectedAt.localeCompare(a.detectedAt) || b.id - a.id,
@@ -54,9 +75,7 @@ export function RecentChanges({
   const groups: { key: string; label: string; items: ChangeEvent[] }[] = [];
   for (const change of ordered) {
     const key = change.date || "undated";
-    const label = change.date
-      ? `${change.weekday ? `${change.weekday} · ` : ""}${formatCalendarDate(change.date)}`
-      : "Not tied to a day";
+    const label = dayLabel(change, today);
     const current = groups.at(-1);
     if (current?.key === key) current.items.push(change);
     else groups.push({ key, label, items: [change] });
@@ -65,34 +84,36 @@ export function RecentChanges({
   return (
     <section aria-label="Recent timetable updates" data-testid="change-feed" className="space-y-6">
       <div>
-        <h2 className="text-muted-foreground font-mono text-[11px] font-medium tracking-[0.22em] uppercase">Updates</h2>
-        <p className="text-sm text-muted-foreground">
+        <h2 className="text-title">Updates</h2>
+        <p className="mt-1 max-w-prose text-meta text-muted-foreground">
           Each update is its own entry. The time is when this page detected the change, not when the sheet was edited.
         </p>
       </div>
       {ordered.length === 0 ? (
-        <p className="py-6 text-sm text-muted-foreground">
+        <p className="py-6 text-body text-muted-foreground">
           {empty ?? "No changes yet. The current sheet is the baseline. Edits, cancellations, and new classes show up here after the next sync."}
         </p>
       ) : (
         groups.map((group) => (
           <section key={group.key} className="space-y-2">
-            <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{group.label}</h3>
+            <h3 className="text-meta font-semibold text-muted-foreground">{group.label}</h3>
             <ol className="space-y-2">
               {group.items.map((change) => {
                 const details = detailRows(change);
+                const fresh = seenId !== undefined && seenId !== null && change.id > seenId;
                 return (
-                  <li key={`${group.key}-${change.id}`} className="rounded-lg border border-border bg-background px-3 py-3">
-                    <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-foreground">{labels[change.type] ?? change.type}</span>
-                      {change.division && <span>{cohortLabel(change.division)}</span>}
-                      <span className="font-medium normal-case tracking-normal">Detected {formatDetected(change.detectedAt, timeZone)}</span>
+                  <li key={`${group.key}-${change.id}`} data-new={fresh ? "true" : undefined} className="rounded-xl border border-border bg-card px-3 py-3">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted-foreground">
+                      {fresh && <span className="size-2 rounded-full bg-danger" role="img" aria-label="New" />}
+                      <span className="rounded-full bg-muted px-2 py-0.5 font-semibold text-foreground">{labels[change.type] ?? change.type}</span>
+                      {change.division && <span className="font-medium">{cohortLabel(change.division)}</span>}
+                      <span className="tabular-nums">Detected {formatDetected(change.detectedAt, timeZone)}</span>
                     </div>
-                    <p className="mt-2 text-sm font-medium">{change.summary}</p>
+                    <p className="mt-2 text-body font-medium">{change.summary}</p>
                     {details.length > 0 && (
                       <dl className="mt-2 space-y-1">
                         {details.map((detail) => (
-                          <div key={detail.label} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2 text-xs">
+                          <div key={detail.label} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2 text-meta">
                             <dt className="text-muted-foreground">{detail.label}</dt>
                             <dd className="min-w-0 break-words text-foreground">{detail.value}</dd>
                           </div>

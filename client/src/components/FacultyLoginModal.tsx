@@ -88,7 +88,7 @@ export function FacultyLoginModal({
         size: "large",
         text: "signin_with",
         shape: "rectangular",
-        width: 280,
+        width: 320,
       });
       return true;
     }
@@ -108,10 +108,24 @@ export function FacultyLoginModal({
     };
   }, [open, onClose, onSuccess]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -122,9 +136,9 @@ export function FacultyLoginModal({
           type="button"
           onClick={onClose}
           aria-label="Close dialog"
-          className="absolute top-4 right-4 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <X className="size-4" />
+          <X className="size-5" aria-hidden="true" />
         </button>
 
         <div className="flex flex-col items-center text-center">
@@ -132,10 +146,10 @@ export function FacultyLoginModal({
             <Lock className="size-6" />
           </div>
 
-          <h2 id="faculty-modal-title" className="text-xl font-semibold tracking-tight">
-            Faculty Authentication
+          <h2 id="faculty-modal-title" className="text-headline tracking-tight">
+            Faculty sign-in
           </h2>
-          <p className="mt-2 text-sm text-muted-foreground max-w-sm">
+          <p className="mt-2 text-[15px] leading-[22px] text-muted-foreground max-w-sm">
             Sign in with your official <span className="font-semibold text-foreground">@itm.edu</span> or <span className="font-semibold text-foreground">@isu.ac.in</span> Google account.
           </p>
 
@@ -152,7 +166,7 @@ export function FacultyLoginModal({
 
           {!loading && (
             <FacultyCodeForm
-              className="mt-4"
+              className="mt-3"
               onSignedIn={(result) => {
                 onSuccess(result.faculty, result.email);
                 onClose();
@@ -161,7 +175,7 @@ export function FacultyLoginModal({
           )}
 
           {error && (
-            <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-left text-xs text-red-500">
+            <div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-left text-meta text-danger">
               <AlertCircle className="size-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
@@ -185,12 +199,12 @@ export function FacultyLoginModal({
           )}
 
           <div className="mt-6 border-t border-border pt-4 w-full text-center">
-            <p className="text-xs text-muted-foreground">
+            <p className="text-meta text-muted-foreground">
               Are you a student?{" "}
               <button
                 type="button"
                 onClick={onClose}
-                className="font-medium text-foreground underline underline-offset-4"
+                className="min-h-11 font-medium text-foreground underline underline-offset-4"
               >
                 Go back to student timetable
               </button>

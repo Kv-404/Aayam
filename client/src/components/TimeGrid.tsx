@@ -177,7 +177,7 @@ export function TimeGrid({
             }
             const isToday = column.date === today;
             return (
-              <div key={column.date} className={`wk-head ${isToday ? "wk-today font-bold" : "font-medium"} ${column.off ? "text-danger" : ""}`} data-date={column.date}>
+              <div key={column.date} className={`wk-head ${isToday ? "wk-today font-bold" : "font-medium"} ${column.off ? "text-danger" : ""}`} data-date={column.date} aria-current={isToday ? "date" : undefined}>
                 <div className="flex items-center gap-1.5">
                   <span className="block">{column.weekday || formatCalendarDate(column.date).slice(0, 3)}</span>
                   {isToday && <span className="inline-flex items-center rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Today</span>}

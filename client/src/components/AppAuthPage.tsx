@@ -64,7 +64,7 @@ export function AppAuthPage() {
         },
       });
       buttonRef.current.innerHTML = "";
-      window.google.accounts.id.renderButton(buttonRef.current, { theme: "outline", size: "large", text: "signin_with", shape: "pill", width: 280 });
+      window.google.accounts.id.renderButton(buttonRef.current, { theme: "outline", size: "large", text: "signin_with", shape: "rectangular", width: 320 });
       return true;
     }
 
@@ -83,25 +83,25 @@ export function AppAuthPage() {
       <AayamIcon size={30} />
       <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center">
         <h1 className="text-4xl tracking-tight">Faculty sign-in</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="mt-2 text-[15px] leading-[22px] text-muted-foreground">
           Use your <span className="font-semibold text-foreground">@itm.edu</span> or <span className="font-semibold text-foreground">@isu.ac.in</span> Google account. You
           will go back to the Aayam app.
         </p>
-        <div className="mt-8 flex min-h-12 items-center">
-          {loading ? <p className="text-sm text-muted-foreground">Signing you in…</p> : <div ref={buttonRef} />}
+        <div className="mt-8 flex min-h-11 items-center">
+          {loading ? <p className="text-[15px] text-muted-foreground">Signing you in…</p> : <div ref={buttonRef} />}
         </div>
         {state && !loading ? (
           // Same hand-off as Google: only the token goes back to the app, nothing is kept here.
-          <FacultyCodeForm className="mt-6" save={false} onSignedIn={(result) => backToApp(state, { token: result.token })} />
+          <FacultyCodeForm className="mt-3" save={false} onSignedIn={(result) => backToApp(state, { token: result.token })} />
         ) : null}
         {error ? (
-          <div className="mt-4 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-soft p-3 text-xs text-danger">
+          <div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-meta text-danger">
             <AlertCircle className="mt-0.5 size-4 shrink-0" />
             <span>{error}</span>
           </div>
         ) : null}
         {state && error ? (
-          <button type="button" onClick={() => backToApp(state, { error })} className="mt-4 self-start text-sm text-muted-foreground underline underline-offset-4">
+          <button type="button" onClick={() => backToApp(state, { error })} className="mt-4 min-h-11 self-start text-[15px] text-muted-foreground underline underline-offset-4">
             Back to the app
           </button>
         ) : null}

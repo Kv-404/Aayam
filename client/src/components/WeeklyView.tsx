@@ -1,6 +1,6 @@
 import type { PublicLecture } from "@shared/types";
 import { cohortLabel } from "@shared/cohort";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { NowMark, TimeGrid, cohortColumns } from "@/components/TimeGrid";
 import { useColors } from "@/lib/colorState";
 import { LectureRoom } from "@/components/MeetLink";
@@ -80,6 +80,20 @@ export function WeeklyView({
   }
   const forDay = (date: string) => byDate.get(date) ?? [];
   const offDay = (date: string) => isFoldedOffDay(forDay(date));
+  // Day tabs: arrows, Home and End move and pick (roving tabindex), like the RubberSegment.
+  const onDayKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const at = days.indexOf(boardDay);
+    let next = -1;
+    if (event.key === "ArrowRight") next = Math.min(days.length - 1, at + 1);
+    else if (event.key === "ArrowLeft") next = Math.max(0, at - 1);
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = days.length - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    const date = days[next]!;
+    setPickedDay(date);
+    event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-date="${date}"]`)?.focus();
+  };
   return (
     <>
     {byCohort && (
@@ -93,8 +107,12 @@ export function WeeklyView({
               type="button"
               role="tab"
               aria-selected={active}
+              aria-current={date === today ? "date" : undefined}
+              tabIndex={active ? 0 : -1}
+              data-date={date}
               onClick={() => setPickedDay(date)}
-              className={`flex shrink-0 flex-col items-start rounded-lg border px-3 py-1.5 text-left transition-colors ${
+              onKeyDown={onDayKey}
+              className={`flex min-h-11 shrink-0 flex-col items-start rounded-lg border px-3 py-1.5 text-left transition-colors ${
                 active ? "border-foreground bg-foreground text-background" : "border-border text-foreground hover:bg-muted"
               }`}
             >
@@ -102,7 +120,7 @@ export function WeeklyView({
                 {weekday.slice(0, 3)}
                 {date === today && <span className={`size-1.5 rounded-full ${active ? "bg-background" : "bg-primary"}`} aria-label="Today" />}
               </span>
-              <span className={`text-[11px] ${active ? "text-background/70" : "text-muted-foreground"}`}>
+              <span className={`text-[13px] leading-[18px] tabular-nums ${active ? "text-background" : "text-muted-foreground"}`}>
                 {formatCalendarDate(date).replace(/^[A-Za-z]{3},?\s*/, "")}
               </span>
             </button>
@@ -117,10 +135,10 @@ export function WeeklyView({
         const off = offDay(date);
         return (
           <section key={date} ref={date === today ? todayBlock : undefined} className={`mb-6 ${date === today ? "scroll-mt-24 short:scroll-mt-2" : ""}`}>
-            <h2 className="flex items-center gap-2 border-b border-border bg-background py-2">
+            <h2 className="flex items-center gap-2 border-b border-border bg-background py-2" aria-current={date === today ? "date" : undefined}>
               <span className={`text-base tracking-tight ${date === today ? "font-bold" : "font-semibold"} ${off ? "text-danger" : ""}`}>{off ? `${weekday} Off` : weekday.slice(0, 3)}</span>
-              {!off && <span className={`text-sm ${date === today ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{formatCalendarDate(date).replace(/^[A-Za-z]{3},?\s*/, "")}</span>}
-              {date === today && <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">Today</span>}
+              {!off && <span className={`text-sm tabular-nums ${date === today ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{formatCalendarDate(date).replace(/^[A-Za-z]{3},?\s*/, "")}</span>}
+              {date === today && <span className="inline-flex items-center rounded-full bg-primary/10 px-2 text-[13px] leading-[18px] font-medium text-primary">Today</span>}
             </h2>
             {off ? null : (
               <ol>
@@ -165,7 +183,7 @@ const PhoneRow = memo(function PhoneRow({ lecture, showDivision, showFaculty, no
   const cancelled = lecture.displayStatus === "cancelled" && lecture.subject !== "OFF";
   if (lecture.kind === "break") {
     return (
-      <li className="flex items-baseline gap-3 border-b border-border py-2 text-xs text-muted-foreground">
+      <li className="flex items-baseline gap-3 border-b border-border py-2 text-[13px] leading-[18px] text-muted-foreground tabular-nums">
         <span className="w-12 shrink-0" aria-hidden="true" />
         <span>
           {lecture.subject} · {formatCompactRange(lecture.startLabel, lecture.endLabel)}
@@ -175,7 +193,7 @@ const PhoneRow = memo(function PhoneRow({ lecture, showDivision, showFaculty, no
   }
   return (
     <li className="flex gap-3 border-b border-border py-2">
-      <p className="w-12 shrink-0 pt-1.5 text-right font-mono text-[11px] leading-4 text-muted-foreground">
+      <p className="w-12 shrink-0 pt-1.5 text-right text-[13px] leading-[18px] tabular-nums text-muted-foreground">
         <span className="block">{bareTime(lecture.startLabel)}</span>
         <span className="block">{bareTime(lecture.endLabel)}</span>
       </p>
@@ -183,7 +201,7 @@ const PhoneRow = memo(function PhoneRow({ lecture, showDivision, showFaculty, no
         <div className="flex items-start justify-between gap-2">
           <p className={`min-w-0 leading-snug font-medium tracking-tight ${cancelled ? "line-through decoration-danger decoration-2" : ""}`}>{lecture.subject}</p>
           {now && <NowMark />}
-          {cancelled && <span className="shrink-0 text-[11px] font-semibold text-danger">Cancelled</span>}
+          {cancelled && <span className="shrink-0 text-[13px] leading-[18px] font-semibold text-danger">Cancelled</span>}
         </div>
         <ClassFoot faculty={showDivision && !showFaculty ? "" : lecture.faculty} room={lecture.room} cohort={showDivision ? lecture.division : ""} meet={meet} oneLine batch={showDivision && !showFaculty ? lecture.batch : ""} />
       </div>

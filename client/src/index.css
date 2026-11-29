@@ -26,6 +26,22 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-warning-soft: var(--warning-soft);
   --color-ring: var(--ring);
+  --color-input: var(--input);
+  /* Type scale (spec 1). Nothing interactive or informative below meta. */
+  --text-badge: 11px;
+  --text-badge--line-height: 14px;
+  --text-badge--font-weight: 700;
+  --text-meta: 13px;
+  --text-meta--line-height: 18px;
+  --text-meta--font-weight: 500;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-title: 17px;
+  --text-title--line-height: 24px;
+  --text-title--font-weight: 700;
+  --text-headline: 22px;
+  --text-headline--line-height: 28px;
+  --text-headline--font-weight: 700;
 }
 
 :root,
@@ -40,7 +56,7 @@
 [data-theme="light"] {
   --base: oklch(1 0 0);
   --base-foreground: oklch(0.145 0 0);
-  --danger: oklch(0.577 0.245 27.325);
+  --danger: #c10007;
   --warning: oklch(0.77 0.16 78);
   color-scheme: light;
 }
@@ -48,7 +64,7 @@
 [data-theme="nord"] {
   --base: #2e3440;
   --base-foreground: #eceff4;
-  --danger: #bf616a;
+  --danger: #f0a3aa;
   --warning: #ebcb8b;
   color-scheme: dark;
 }
@@ -64,7 +80,7 @@
 [data-theme="dracula"] {
   --base: #282a36;
   --base-foreground: #f8f8f2;
-  --danger: #ff5555;
+  --danger: #ff8080;
   --warning: #f1fa8c;
   color-scheme: dark;
 }
@@ -108,7 +124,7 @@
   --card: color-mix(in oklab, var(--base-foreground) 7%, var(--base));
   --card-foreground: var(--base-foreground);
   --muted: color-mix(in oklab, var(--base-foreground) 9%, var(--base));
-  --muted-foreground: color-mix(in oklab, var(--base-foreground) 64%, var(--base));
+  --muted-foreground: color-mix(in oklab, var(--base-foreground) 72%, var(--base));
   --border: color-mix(in oklab, var(--base-foreground) 14%, var(--base));
   --primary: color-mix(in oklab, var(--base-foreground) 92%, var(--base));
   --primary-foreground: color-mix(in oklab, var(--base-foreground) 8%, var(--base));
@@ -119,10 +135,22 @@
   --warning-foreground: var(--base);
   --warning-soft: color-mix(in oklab, var(--warning) 16%, var(--base));
   --ring: color-mix(in oklab, var(--base-foreground) 46%, var(--base));
+  /* Field, switch-off and checkbox borders (>= 3:1 on card). --border stays for dividers. */
+  --input: color-mix(in oklab, var(--base-foreground) 52%, var(--base));
+  /* Tonal subject container: oklch(L min(c, C) h) of the tone fill. */
+  --container-l: 0.32;
+  --container-c: 0.09;
+  --on-container-l: 0.93;
+  --on-container-c: 0.04;
 }
 
 [data-theme="light"] {
   --card: var(--base);
+  --muted-foreground: color-mix(in oklab, var(--base-foreground) 64%, var(--base));
+  --container-l: 0.94;
+  --container-c: 0.06;
+  --on-container-l: 0.3;
+  --on-container-c: 0.1;
   --muted: color-mix(in oklab, var(--base-foreground) 4%, var(--base));
   --border: color-mix(in oklab, var(--base-foreground) 10%, var(--base));
   --danger-foreground: #fff;
@@ -180,21 +208,34 @@ html {
   transition: background-color 240ms ease, color 240ms ease, box-shadow 240ms ease;
 }
 
+.cal-chip {
+  --cal-container: color-mix(in oklab, var(--cal) 16%, var(--background));
+  --cal-on-container: var(--foreground);
+}
+
+/* Tonal container from the tone's own hue and chroma. The bar stays the full fill. */
+@supports (color: oklch(from red l c h)) {
+  .cal-chip {
+    --cal-container: oklch(from var(--cal) var(--container-l) min(c, var(--container-c)) h);
+    --cal-on-container: oklch(from var(--cal) var(--on-container-l) min(c, var(--on-container-c)) h);
+  }
+}
+
 [data-colors="on"] .cal-chip {
   border-radius: 8px;
   padding: 7px 10px 7px 11px;
-  background: color-mix(in oklab, var(--cal) 16%, transparent);
-  color: var(--foreground);
+  background: var(--cal-container);
+  color: var(--cal-on-container);
   box-shadow: inset 3px 0 0 var(--cal);
 }
 
 [data-colors="on"] .cal-chip .text-muted-foreground {
-  color: color-mix(in oklab, var(--foreground) 84%, var(--cal));
+  color: color-mix(in oklab, var(--cal-on-container) 80%, var(--cal-container));
 }
 
 [data-colors="on"] .cal-chip .class-faculty,
 [data-colors="on"] .cal-chip .class-room {
-  color: var(--foreground);
+  color: var(--cal-on-container);
 }
 
 .cal-peacock { --cal: var(--tone-peacock); --cal-ink: var(--ink-peacock); }
@@ -374,12 +415,13 @@ html {
   flex-shrink: 0;
   align-items: center;
   border-radius: 999px;
-  padding: 1px 6px;
-  font-family: var(--font-mono);
-  font-size: 10px;
+  padding: 0 7px;
+  font-family: var(--font-sans);
+  font-size: 13px;
   font-weight: 700;
-  line-height: 1.5;
-  letter-spacing: 0.08em;
+  line-height: 18px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
   text-transform: uppercase;
   background: var(--foreground);
   color: var(--background);
@@ -547,7 +589,15 @@ td.cal-today {
   color: var(--background);
 }
 .class-meet:hover {
-  opacity: 0.85;
+  background: color-mix(in oklab, var(--foreground) 86%, var(--background));
+}
+
+/* The desktop grid keeps its compact look. */
+.wk-slot .now-mark {
+  padding: 1px 6px;
+  font-size: 10px;
+  line-height: 1.5;
+  letter-spacing: 0.08em;
 }
 
 .wk-slot .class-room,
@@ -883,21 +933,6 @@ select {
 
 .settings-glass {
   animation: page-fade 0.22s ease-out;
-}
-
-@keyframes tools-pop {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.tools-pop {
-  animation: tools-pop 0.2s ease-out;
 }
 
 ::selection {

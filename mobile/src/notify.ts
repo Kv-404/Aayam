@@ -12,6 +12,12 @@ import { readSession, type Who } from "./prefs";
 // Same key as the site: "1" after opt-in, removed when switched off.
 const NOTIFY = "timetable-notify";
 const PUSH_TOKEN = "timetable-app-push-token";
+// Who the token was last registered for, and when: JSON { who, at }. Re-sent when it differs or is a day old.
+const PUSH_FOR = "timetable-app-push-for";
+const PUSH_REFRESH_MS = 24 * 60 * 60 * 1000;
+
+export type PushResult = "ok" | "unsupported" | "signed-out" | "failed";
+const whoKey = (who: Who) => (who.role === "faculty" ? `f:${who.faculty.faculty}` : `s:${who.student.course}|${who.student.batch}|${who.student.division}`);
 /** iOS keeps at most 64 scheduled notifications per app. Stay under it. */
 const MAX_SCHEDULED = 60;
 
@@ -46,14 +52,37 @@ async function ensureChannels() {
  * Returns what worked so the switch can say so. Reminders need permission only; push also needs
  * a store or development build with Firebase set up.
  */
-export async function enableNotifications(who: Who): Promise<{ ok: boolean; push: boolean; message?: string }> {
+export async function enableNotifications(who: Who): Promise<{ ok: boolean; push: PushResult; message?: string }> {
   await ensureChannels();
   const current = await Notifications.getPermissionsAsync();
   const granted = current.granted || (await Notifications.requestPermissionsAsync()).granted;
-  if (!granted) return { ok: false, push: false, message: "Notifications are blocked. Allow them for Aayam in your phone settings." };
+  if (!granted) return { ok: false, push: "failed", message: "Notifications are blocked. Allow them for Aayam in your phone settings." };
   await AsyncStorage.setItem(NOTIFY, "1");
   const push = await registerPush(who);
-  return { ok: true, push, message: push ? undefined : "Class reminders are on. Timetable change alerts need the latest app build." };
+  return { ok: true, push, message: pushMessage(push) };
+}
+
+/** What to tell the person when reminders work but change alerts did not register. */
+export function pushMessage(push: PushResult) {
+  if (push === "ok") return undefined;
+  if (push === "signed-out") return "Class reminders are on. Sign in again to get change alerts.";
+  if (push === "unsupported") return "Class reminders are on. Change alerts need the latest app build.";
+  return "Class reminders are on. Change alerts will connect when you are back online.";
+}
+
+/**
+ * Notifications on: make sure the server has this phone's token for this person. Runs on open and on
+ * return to the app; sends again when the person changed, the last try failed, or a day has passed.
+ */
+export async function ensurePush(who: Who) {
+  if (!(await readNotifyOn())) return;
+  try {
+    const saved = JSON.parse((await AsyncStorage.getItem(PUSH_FOR)) ?? "null") as { who?: string; at?: number } | null;
+    if (saved?.who === whoKey(who) && Date.now() - (saved.at ?? 0) < PUSH_REFRESH_MS && (await AsyncStorage.getItem(PUSH_TOKEN))) return;
+  } catch {
+    // A damaged record: register again.
+  }
+  await registerPush(who);
 }
 
 export async function disableNotifications() {
@@ -62,39 +91,52 @@ export async function disableNotifications() {
   await unregisterPush();
 }
 
-/** Sends this phone's Expo push token and scope to the Worker. False if this build cannot get a token. */
-export async function registerPush(who: Who): Promise<boolean> {
+/**
+ * Sends this phone's Expo push token and scope to the Worker. A teacher sends their session (Google or
+ * code) as Bearer; the Worker takes the name from it, never from the body.
+ */
+export async function registerPush(who: Who): Promise<PushResult> {
+  let token: string;
   try {
     await ensureChannels();
     const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
-    const { data: token } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
+    token = (await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined)).data;
+  } catch {
+    // Expo Go on Android, or no Firebase config in this build: reminders still work.
+    return "unsupported";
+  }
+  try {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     let body: Record<string, string>;
     if (who.role === "faculty") {
       const session = await readSession();
-      if (!session) return false;
+      if (!session) return "signed-out";
       headers.Authorization = `Bearer ${session}`;
       body = { token, role: "faculty" };
     } else {
       body = { token, role: "student", course: who.student.course, batch: who.student.batch, division: who.student.division };
     }
     const res = await fetch(`${API_BASE}/api/push/app-register`, { method: "POST", headers, body: JSON.stringify(body) });
-    if (!res.ok) return false;
-    await AsyncStorage.setItem(PUSH_TOKEN, token);
-    return true;
+    if (res.status === 401) return "signed-out";
+    if (!res.ok) return "failed";
+    await AsyncStorage.multiSet([
+      [PUSH_TOKEN, token],
+      [PUSH_FOR, JSON.stringify({ who: whoKey(who), at: Date.now() })],
+    ]);
+    return "ok";
   } catch {
-    // Expo Go on Android, or no Firebase config in this build: reminders still work.
-    return false;
+    return "failed";
   }
 }
 
 /** Notifications off or signed out: the server forgets this phone. */
 export async function unregisterPush() {
   try {
+    await AsyncStorage.removeItem(PUSH_FOR);
     const token = await AsyncStorage.getItem(PUSH_TOKEN);
     if (!token) return;
     await fetch(`${API_BASE}/api/push/app-unregister`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
-    await AsyncStorage.removeItem(PUSH_TOKEN);
+    await AsyncStorage.multiRemove([PUSH_TOKEN, PUSH_FOR]);
   } catch {
     // Offline: the job deletes the token once Expo reports it gone.
   }

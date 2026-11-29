@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, BackHandler, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, BackHandler, Linking } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
@@ -8,7 +8,8 @@ import { cohortLabel } from "@shared/cohort.ts";
 import { consumeAuthUrl, facultyMe, fetchBootstrap, isSignInWaiting, requestSync } from "./src/api";
 import { clearWho, defaultLook, readLook, readSession, readWho, saveLook, saveStudent, type Look, type Who } from "./src/prefs";
 import { Setup } from "./src/Setup";
-import { Timetable } from "./src/Timetable";
+import { Shell } from "./src/shell/Shell";
+import { ErrorState, LoadingState } from "./src/Timetable";
 import { buildTheme, fonts, LookContext } from "./src/theme";
 import { unregisterPush } from "./src/notify";
 import { checkForAppUpdate } from "./src/update";
@@ -114,7 +115,7 @@ export default function App() {
   };
 
   // aayam://auth while the app is running. If the Setup screen that opened the browser is still
-  // waiting, it takes the reply (theme step); otherwise go straight to the timetable.
+  // waiting, it takes the reply; otherwise go straight to the timetable.
   useEffect(() => {
     const sub = Linking.addEventListener("url", ({ url }) => {
       void consumeAuthUrl(url)
@@ -157,29 +158,21 @@ export default function App() {
     setRefreshing(false);
   };
 
+  // A student picked another cohort of the same batch: saved with saveStudent, data reloaded; no logout, theme and alerts stay.
+  const switchWho = (next: Who) => void finishSetup(next);
+
   let body;
   if (error && !data) {
-    body = (
-      <View style={styles.center}>
-        <Text style={{ color: theme.danger, textAlign: "center", fontFamily: fonts.regular }}>{error}</Text>
-        <Pressable onPress={() => void load(whoRef.current)} style={{ marginTop: 12 }}>
-          <Text style={{ color: theme.fg, fontFamily: fonts.medium }}>Try again</Text>
-        </Pressable>
-      </View>
-    );
+    body = <ErrorState message={error} onRetry={() => void load(whoRef.current)} />;
   } else if (!data || who === undefined || !fontsReady) {
-    body = (
-      <View style={styles.center}>
-        <ActivityIndicator color={theme.mutedFg} />
-      </View>
-    );
+    body = <LoadingState />;
   } else if (!who) {
     body = <Setup choices={data.choices ?? []} onDone={(next) => void finishSetup(next)} />;
   } else if (home) {
     const resume = who.role === "student" ? cohortLabel(who.student.division) : who.faculty.faculty;
     body = <Setup choices={data.choices ?? []} resume={{ label: resume, onPress: () => setHome(false) }} onDone={(next) => void finishSetup(next)} />;
   } else {
-    body = <Timetable data={data} who={who} refreshing={refreshing} onRefresh={() => void refresh()} onLogout={() => void logout()} onHome={() => setHome(true)} />;
+    body = <Shell data={data} who={who} refreshing={refreshing} onRefresh={() => void refresh()} onLogout={() => void logout()} onHome={() => setHome(true)} onWho={switchWho} />;
   }
 
   return (
@@ -191,7 +184,3 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
-});

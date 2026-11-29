@@ -5,6 +5,7 @@ import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { HomePage } from "@/components/HomePage";
 import { LoadingScreen } from "@/components/LoadingScreen";
+import { DashboardError, DashboardSkeleton } from "@/components/dashboard/Skeleton";
 import { fetchBootstrap, refreshBootstrap, type BootstrapScope } from "@/lib/api";
 import { fetchCurrentAuth } from "@/lib/auth";
 import { isHomeScreenApp, recoverFacultySession, storedFacultyScope } from "@/lib/facultyBoot";
@@ -707,20 +708,13 @@ export function App() {
     )];
   }
 
+  // A known timetable loads behind its own outline, not the generic loading page.
   if (query.isPending && !query.data) {
-    return ["loading", <LoadingScreen />];
+    return ["timetable-loading", <DashboardSkeleton />];
   }
 
   if (!query.data) {
-    return ["unavailable", (
-      <div className="mx-auto max-w-3xl px-4 py-16" role="alert">
-        <h1 className="text-xl font-medium">The timetable is unavailable</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Start the API server, then try again.</p>
-        <button type="button" className="mt-4 text-sm underline underline-offset-4" onClick={() => void query.refetch()}>
-          Try again
-        </button>
-      </div>
-    )];
+    return ["unavailable", <DashboardError onRetry={() => void query.refetch()} />];
   }
 
   return ["timetable", (
@@ -757,7 +751,7 @@ export function App() {
         animate={{ opacity: 1, transition: { duration: calmMotion ? 0 : 0.24, ease: "easeOut" } }}
         exit={{ opacity: 0, transition: { duration: calmMotion ? 0 : 0.12, ease: "easeIn" } }}
       >
-        <Suspense fallback={<LoadingScreen />}>{content}</Suspense>
+        <Suspense fallback={page === "timetable" || page === "timetable-loading" ? <DashboardSkeleton /> : <LoadingScreen />}>{content}</Suspense>
       </m.div>
     </AnimatePresence>
   );
