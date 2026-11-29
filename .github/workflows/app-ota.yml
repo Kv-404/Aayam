@@ -1,0 +1,96 @@
+name: App silent update
+
+# Ships the current mobile/ JavaScript to phones on the same APK version, with no new APK
+# (expo-updates, self-hosted: files in a GitHub prerelease, manifest served by the Worker from D1).
+# Run it by hand from the Actions tab or `gh workflow run app-ota.yml`.
+# Undo: revert the change on main and run this again.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: app-ota
+  cancel-in-progress: false
+
+jobs:
+  ota:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+
+      - name: Runtime and native check
+        id: runtime
+        run: |
+          VERSION=$(node -p "require('./mobile/app.json').expo.version")
+          if ! git rev-parse -q --verify "refs/tags/app-v$VERSION" >/dev/null; then
+            echo "No APK release app-v$VERSION yet. Release the APK first." >&2
+            exit 1
+          fi
+          # A silent update may only change JavaScript. Native deps or app config changed since the APK: ship an APK.
+          if ! git diff --quiet "app-v$VERSION" HEAD -- mobile/package.json mobile/package-lock.json mobile/app.json; then
+            echo "mobile/package.json, package-lock.json or app.json changed since app-v$VERSION. Release a new APK instead." >&2
+            git diff --stat "app-v$VERSION" HEAD -- mobile/package.json mobile/package-lock.json mobile/app.json >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=ota-$VERSION-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix mobile
+
+      - name: Typecheck app
+        working-directory: mobile
+        run: npx tsc --noEmit
+
+      - name: Export bundle
+        working-directory: mobile
+        env:
+          NODE_ENV: production
+        run: |
+          npx expo export --platform android --output-dir dist
+          npx expo config --type public --json > "$RUNNER_TEMP/expo-config.json"
+
+      - name: Build manifest
+        run: |
+          node scripts/ota-manifest.mjs \
+            --dist mobile/dist \
+            --runtime "${{ steps.runtime.outputs.version }}" \
+            --base "https://github.com/${{ github.repository }}/releases/download/${{ steps.runtime.outputs.tag }}" \
+            --config "$RUNNER_TEMP/expo-config.json" \
+            --out "$RUNNER_TEMP/ota"
+
+      - name: Upload files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.runtime.outputs.tag }}
+        run: |
+          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" \
+            --title "Silent update $TAG" --notes "Silent app update for ${{ steps.runtime.outputs.version }} from $GITHUB_SHA. Not an APK." \
+            "$RUNNER_TEMP"/ota/files/* "$RUNNER_TEMP/ota/manifest.json"
+
+      - name: Check a file downloads
+        run: |
+          URL=$(node -p "JSON.parse(require('fs').readFileSync(process.env.RUNNER_TEMP + '/ota/manifest.json', 'utf8')).launchAsset.url")
+          curl -fsSL -o /dev/null "$URL"
+
+      - name: Publish to phones
+        run: npx wrangler d1 execute timetable --remote --file "$RUNNER_TEMP/ota/update.sql"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

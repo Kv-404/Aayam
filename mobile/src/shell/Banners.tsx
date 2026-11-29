@@ -1,6 +1,6 @@
-import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Bell, CircleArrowUp, X } from "lucide-react-native";
-import { snoozeUpdate, useUpdateBanner } from "../update";
+import { installUpdate, snoozeUpdate, useInstallState, useUpdateBanner } from "../update";
 import { radii, type, useLook } from "../theme";
 import { IconButton, T } from "../ui";
 
@@ -8,6 +8,7 @@ import { IconButton, T } from "../ui";
 export function UpdateBanner() {
   const { theme } = useLook();
   const update = useUpdateBanner();
+  const install = useInstallState();
   if (!update) return null;
   return (
     <View accessibilityLiveRegion="polite" style={[styles.banner, { backgroundColor: theme.card, borderColor: theme.border }]}>
@@ -16,7 +17,7 @@ export function UpdateBanner() {
         <T w="bold" style={[type.meta, { color: theme.fg }]}>
           Aayam {update.version}
         </T>
-        <T style={[type.meta, { color: theme.mutedFg }]}>New version. Tap Update, then Install.</T>
+        <T style={[type.meta, { color: theme.mutedFg }]}>{install === "downloading" ? "Downloading…" : "New version. Tap Update, then Install."}</T>
       </View>
       <Pressable onPress={() => void snoozeUpdate(update.version)} accessibilityRole="button" style={styles.text}>
         <T w="medium" style={[type.meta, { color: theme.mutedFg }]}>
@@ -24,7 +25,8 @@ export function UpdateBanner() {
         </T>
       </Pressable>
       <Pressable
-        onPress={() => void Linking.openURL(update.url)}
+        onPress={() => void installUpdate(update.version, update.url)}
+        disabled={install === "downloading"}
         accessibilityRole="button"
         accessibilityLabel={`Update to ${update.version}`}
         style={({ pressed }) => [styles.action, { backgroundColor: theme.fg, opacity: pressed ? 0.85 : 1 }]}

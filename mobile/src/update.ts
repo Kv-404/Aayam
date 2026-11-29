@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react";
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 import Constants from "expo-constants";
+import { File, Paths } from "expo-file-system";
+import * as IntentLauncher from "expo-intent-launcher";
+import * as Updates from "expo-updates";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 // New app builds are GitHub releases tagged app-vX.Y.Z with an aayam-X.Y.Z.apk asset.
-// The page inside the app updates on its own; this only covers the app shell (push, widgets, bridge).
-const RELEASES = "https://api.github.com/repos/Kv-404/Aayam/releases?per_page=10";
+// Small fixes arrive as silent updates (expo-updates from /api/app/manifest, used on the next open);
+// this covers native builds: the app downloads the APK and opens Android's Install screen.
+// `latest` skips prereleases, so silent-update releases (`ota-*`) never hide an APK.
+const RELEASES = "https://api.github.com/repos/Kv-404/Aayam/releases/latest";
 const SNOOZE = "timetable-app-update-snooze"; // JSON { version, until }
 const LAST_CHECK = "timetable-app-update-checked";
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -34,11 +39,59 @@ export function isNewer(candidate: string, current: string) {
   return false;
 }
 
-/** "Aayam 1.3.0 (5)": the installed build, from app.json as built. */
+/** "Aayam 1.3.0 (5)": the installed build, from app.json as built. `silent` is the date of a silent update in use. */
 export function appVersion() {
   const version = Constants.expoConfig?.version ?? "";
   const code = Constants.expoConfig?.android?.versionCode;
-  return { version, code: typeof code === "number" ? code : null, label: `Aayam ${version}${typeof code === "number" ? ` (${code})` : ""}` };
+  const silent = !Updates.isEmbeddedLaunch && Updates.createdAt ? Updates.createdAt : null;
+  return { version, code: typeof code === "number" ? code : null, silent, label: `Aayam ${version}${typeof code === "number" ? ` (${code})` : ""}` };
+}
+
+export type InstallState = "idle" | "downloading" | "failed";
+let installState: InstallState = "idle";
+const installListeners = new Set<() => void>();
+const setInstall = (next: InstallState) => {
+  installState = next;
+  for (const listener of installListeners) listener();
+};
+
+/**
+ * Downloads the APK into the app's cache and opens Android's Install screen (needs "Allow from this source"
+ * once). If that fails, the browser download is the fallback.
+ */
+export async function installUpdate(version: string, url: string) {
+  if (installState === "downloading") return;
+  if (Platform.OS !== "android" || !url.endsWith(".apk")) {
+    await Linking.openURL(url).catch(() => undefined);
+    return;
+  }
+  setInstall("downloading");
+  try {
+    const file = await File.downloadFileAsync(url, new File(Paths.cache, `aayam-${version.replace(/[^0-9.]/g, "")}.apk`), { idempotent: true });
+    setInstall("idle");
+    await IntentLauncher.startActivityAsync("android.intent.action.VIEW", {
+      data: file.contentUri,
+      type: "application/vnd.android.package-archive",
+      flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
+    });
+  } catch {
+    setInstall("failed");
+    await Linking.openURL(url).catch(() => undefined);
+  }
+}
+
+/** Downloading or not, for the Update buttons. */
+export function useInstallState() {
+  const [state, setState] = useState(installState);
+  useEffect(() => {
+    const listener = () => setState(installState);
+    installListeners.add(listener);
+    listener();
+    return () => {
+      installListeners.delete(listener);
+    };
+  }, []);
+  return state;
 }
 
 // One answer shared by the banner and Settings › About, so a check from one shows in the other.
@@ -64,11 +117,9 @@ export async function checkNow(): Promise<UpdateCheck> {
   }
   try {
     if (!res.ok || !current) throw new Error(`GitHub ${res.status}`);
-    const releases = (await res.json()) as Release[];
-    const apps = releases.filter((release) => !release.draft && !release.prerelease && release.tag_name.startsWith("app-v"));
-    const mine = apps.find((release) => release.tag_name === `app-v${current}`);
-    if (mine?.body?.trim()) currentNotes = mine.body.trim();
-    const latest = apps[0];
+    const release = (await res.json()) as Release;
+    const latest = !release.draft && !release.prerelease && release.tag_name?.startsWith("app-v") ? release : undefined;
+    if (latest?.tag_name === `app-v${current}` && latest.body?.trim()) currentNotes = latest.body.trim();
     let result: UpdateCheck;
     if (latest && isNewer(latest.tag_name, current)) {
       const apk = latest.assets.find((asset) => asset.name.endsWith(".apk"));

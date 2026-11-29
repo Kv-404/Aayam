@@ -2,7 +2,7 @@
   "expo": {
     "name": "Aayam",
     "slug": "aayam",
-    "version": "1.3.1",
+    "version": "1.3.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -18,7 +18,10 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "dev.kv404.aayam",
-      "versionCode": 6
+      "versionCode": 7,
+      "permissions": [
+        "android.permission.REQUEST_INSTALL_PACKAGES"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -86,6 +89,15 @@
         "projectId": "12427581-98d6-4760-8d57-30bcb382b7c1"
       }
     },
-    "owner": "kv404"
+    "owner": "kv404",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://aayam.kv404.dev/api/app/manifest",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }

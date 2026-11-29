@@ -108,5 +108,13 @@ The APK is built on GitHub Actions (`.github/workflows/app-release.yml`), not th
 - Bump `expo.version` and `expo.android.versionCode` (+1 each release) in `mobile/app.json`, and add `mobile/release-notes/<version>.md`.
 - Push a tag `app-v<version>` on the commit to release. The workflow checks the tag matches `app.json`, typechecks, runs `expo prebuild`, builds `assembleRelease` (arm64-v8a, armeabi-v7a), signs with `apksigner`, and publishes a full GitHub release with `aayam-<version>.apk` and its SHA-256. Re-running it for an existing tag replaces the APK.
 - Signing key: PKCS12, alias `aayam`, in repo secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`. The owner keeps the only backup off-repo. Every later release must use the same key, or phones cannot update. 1.2.0 is the first release with it, so 1.1.0 and older must be uninstalled first.
-- The site's "Get the app" bar links to `/releases/latest`; installed apps (`mobile/src/update.ts`) find the newest `app-v*` release on open (at most every 6 h) and offer the APK ("Later" snoozes that version 3 days).
+- The site's "Get the app" bar links to `/releases/latest`; installed apps (`mobile/src/update.ts`) read GitHub `releases/latest` (skips prereleases) on open (at most every 6 h) and offer the APK ("Later" snoozes that version 3 days). Update downloads the APK in the app and opens Android's Install screen (`REQUEST_INSTALL_PACKAGES`); the browser is the fallback.
+
+### Silent updates (no APK)
+
+From 1.3.2 the app runs `expo-updates` against our own server: `runtimeVersion` is the app version (`policy: appVersion`), `updates.url` is `https://aayam.kv404.dev/api/app/manifest`. On open it downloads a newer bundle in the background and uses it on the next open; a bundle that crashes at start rolls back to the built-in one.
+
+- Ship JS-only changes (screens, colours, text) with `gh workflow run app-ota.yml` (`.github/workflows/app-ota.yml`). It refuses when `mobile/package.json`, `package-lock.json` or `app.json` changed since tag `app-v<version>`: native changes need an APK.
+- It runs `expo export --platform android`, `scripts/ota-manifest.mjs` (sha256/md5 per file, fresh id and `createdAt`), uploads the files to a GitHub prerelease `ota-<version>-<run>`, then upserts D1 `app_updates` (`migrations/0008_app_updates.sql`, one row per runtime and platform). The Worker serves that row (`server/src/edge/appUpdates.ts`).
+- Undo: revert on `main` and run the workflow again (a new publish is always newer). Turn off for a runtime: `DELETE FROM app_updates WHERE runtime_version = '<v>'` (phones keep the last downloaded bundle until the next APK).
 - Push notifications still go through Expo's free push service, which needs `extra.eas.projectId` in `app.json`; no Expo account is needed to build.

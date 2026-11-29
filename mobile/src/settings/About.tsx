@@ -4,7 +4,7 @@ import * as WebBrowser from "expo-web-browser";
 import { ChevronDown, ChevronUp, CircleArrowUp, Code, ExternalLink, RefreshCw, WifiOff } from "lucide-react-native";
 import type { SyncInfo } from "@shared/types.ts";
 import { API_BASE } from "../api";
-import { appVersion, checkNow, REPO_URL, useUpdateCheck } from "../update";
+import { appVersion, checkNow, installUpdate, REPO_URL, useInstallState, useUpdateCheck } from "../update";
 import { bundledNotes } from "../../release-notes/bundled";
 import { radii, type, useLook, type Theme } from "../theme";
 import { MenuRow, PrimaryButton, SecondaryButton, T } from "../ui";
@@ -45,7 +45,8 @@ export function AboutSection({ sync, clock }: { sync: SyncInfo; clock: number })
   const result = useUpdateCheck();
   const [checking, setChecking] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
-  const { version, label } = appVersion();
+  const { version, label, silent } = appVersion();
+  const install = useInstallState();
 
   const check = async () => {
     setChecking(true);
@@ -85,7 +86,7 @@ export function AboutSection({ sync, clock }: { sync: SyncInfo; clock: number })
             <T style={[type.meta, { color: theme.mutedFg }]}>Tap Update, then Install. Your class and settings stay.</T>
           </View>
         </View>
-        <PrimaryButton theme={theme} label="Update" full onPress={() => void Linking.openURL(result.url)} />
+        <PrimaryButton theme={theme} label={install === "downloading" ? "Downloading…" : "Update"} full onPress={() => void installUpdate(result.version, result.url)} />
       </View>
     );
   } else if (result?.state === "offline" || result?.state === "error") {
@@ -129,6 +130,9 @@ export function AboutSection({ sync, clock }: { sync: SyncInfo; clock: number })
         <T w="bold" num style={[type.title, { color: theme.fg }]}>
           {label}
         </T>
+        {silent ? (
+          <T style={[type.meta, { color: theme.mutedFg }]}>Updated {silent.toLocaleDateString(undefined, { day: "numeric", month: "short" })}</T>
+        ) : null}
         <View style={[styles.rule, { backgroundColor: theme.border }]} />
         {status}
       </View>

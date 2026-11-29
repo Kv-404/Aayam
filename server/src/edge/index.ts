@@ -1,4 +1,5 @@
 import { appPushRegister, appPushUnregister } from "./appPush.ts";
+import { appManifest } from "./appUpdates.ts";
 import { adminNotices, adminSession, adminSettings, adminSheets, pushPublicKey, pushSubscribe } from "./admin.ts";
 import { authConfig, authGoogle, authLogout, authMe } from "./auth.ts";
 import { adminFacultyCodes, adminFacultyCodesList, authCode } from "./facultyCodes.ts";
@@ -41,6 +42,7 @@ const routes: Record<string, Handler> = {
   "POST /api/push/subscribe": pushSubscribe,
   "POST /api/push/app-register": appPushRegister,
   "POST /api/push/app-unregister": appPushUnregister,
+  "GET /api/app/manifest": appManifest,
 };
 
 const cleanPath = (url: URL) => (url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname);
