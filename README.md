@@ -73,14 +73,14 @@ Any signed-in teacher can see every cohort at once: a tab for each day, one colu
 <tr>
 <td width="25%"><b>Home</b><br><sub>Student or faculty. A student picks a batch, then a section.</sub><br><img src="docs/screenshots/phone-home.jpg" alt="Home page on a phone: pick Student or Faculty"></td>
 <td width="25%"><b>Day view</b><br><sub>Today's classes with time, teacher and room. The live class is solid.</sub><br><img src="docs/screenshots/phone-day.jpg" alt="Day view on a phone: today's classes, the live class in solid colour"></td>
-<td width="25%"><b>Admin</b><br><sub>Exam time switch, and a sheet link per batch.</sub><br><img src="docs/screenshots/phone-admin.jpg" alt="Admin page: exam time switch and sheet links per batch"></td>
+<td width="25%"><b>Admin</b><br><sub>Admin sheet on an admin's timetable: exam time switch, and a sheet link per batch.</sub><br><img src="docs/screenshots/phone-admin.jpg" alt="Admin sheet: exam time switch and sheet links per batch"></td>
 <td width="25%"><b>Notices</b><br><sub>Pick who sees it and when it hides. Edit, push again, delete.</sub><br><img src="docs/screenshots/phone-notices.jpg" alt="Admin notices: title, message, audience, hide after, and a list with edit and delete"></td>
 </tr>
 </table>
 
 ### Android app
 
-A native app (Expo, React Native) in `mobile/` shows the same timetable with the same themes and rules. It adds push alerts for changes and notices, and class reminders that arrive with the app closed. It also keeps the last timetable for when you are offline, and has two home-screen widgets: Next class and Today. When a new version is out, the app offers the download itself. Get the APK from [Releases](https://github.com/Kv-404/Aayam/releases/latest); 1.2.0 uses a new signing key, so uninstall 1.1.0 or older first.
+A native app (Expo, React Native) in `mobile/` shows the same timetable with the same themes and rules. It adds push alerts for changes and notices, and class reminders that arrive with the app closed. It also keeps the last timetable for when you are offline, and has two home-screen widgets: Next class and Today. Small fixes reach the app by themselves the next time it opens: the app checks this site for a newer bundle, with no new APK. For a bigger update the app downloads the new APK itself and opens Android's Install screen. Get the APK from [Releases](https://github.com/Kv-404/Aayam/releases/latest); 1.2.0 uses a new signing key, so uninstall 1.1.0 or older first.
 
 <details>
 <summary><b>Rules the sheet follows</b> (click)</summary>
@@ -152,7 +152,7 @@ Every push to `main` is typechecked, tested, built, migrated (D1) and deployed b
 
 ```
 client/            React app: Dashboard, WeeklyView + TimeGrid, TodayView, Setup, AdminTools
-server/src/edge/   Cloudflare Worker: /api routes, auth, admin, push sign-up
+server/src/edge/   Cloudflare Worker: /api routes, auth, admin, push sign-up, app update manifest
 server/src/job/    sync job: pipeline, archive, snapshots, pushes
 server/src/services/  sheet download, parser, change detection
 server/src/views.ts   builds every API reply ahead of time
@@ -160,12 +160,12 @@ shared/            types, scope keys, faculty name matching, calendar file
 migrations/        D1 schema, add-only
 docs/agent/        design notes: client, server, sheet, deploy
 docs/screenshots/  images used in this README
-mobile/            Android app (Expo): same /api, shared/ code, push and reminders
+mobile/            Android app (Expo): same /api, shared/ code, push and reminders, silent updates
 ```
 
 ## Security
 
-The repo is public and holds no secrets. `.env*` and `.dev.vars` are git-ignored. Production secrets are Cloudflare Worker secrets and GitHub Actions secrets. The sheets are view-only, and the browser never gets a Google key. Faculty sessions are HMAC-signed `HttpOnly` cookies. Admin and code logins are rate-limited, and codes are stored only as keyed hashes. Report security issues privately, as [SECURITY.md](SECURITY.md) says.
+The repo is public and holds no secrets. `.env*` and `.dev.vars` are git-ignored. Production secrets are Cloudflare Worker secrets and GitHub Actions secrets. The sheets are view-only, and the browser never gets a Google key. Faculty sessions are HMAC-signed `HttpOnly` cookies. Admin is a Google sign-in flag checked on every request (no password). Code logins are rate-limited, and codes are stored only as keyed hashes. Report security issues privately, as [SECURITY.md](SECURITY.md) says.
 
 ## Contributing
 

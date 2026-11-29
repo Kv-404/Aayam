@@ -26,7 +26,7 @@ Run lint and typecheck before declaring any task done.
 ## This app
 
 - Native screens live in `src/`: `Setup.tsx`; `Timetable.tsx` (exports the Day, Week and Updates screens, scope and cohort sheets, states) with its parts in `src/timetable/`; `cards.tsx`; the shell (nav bar, header, search, banners) in `src/shell/`; the Settings tab in `src/settings/`. Shared controls (`Switch`, `Segment`) in `src/ui.tsx` copy the site's `ColorSwitch` and `RubberSegment`. Keep the look in step with `client/`.
-- No Expo Router here: `App.tsx` switches between Setup and `src/shell/Shell.tsx`. Widgets: `src/widgets/`. Update check: `src/update.ts`. Design notes: `docs/agent/client.md` → "Phone app". Releases: `docs/agent/deploy.md`.
+- No Expo Router here: `App.tsx` switches between Setup and `src/shell/Shell.tsx`. Widgets: `src/widgets/`. Update check and in-app APK install: `src/update.ts`. Silent updates: `expo-updates` with `updates.url` = our Worker. Design notes: `docs/agent/client.md` → "Phone app". Releases: `docs/agent/deploy.md`.
 
 ## Navigation & Routing (general Expo guidance)
 
@@ -34,13 +34,12 @@ Run lint and typecheck before declaring any task done.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
 
-## Building with EAS
+## Building and updates (no EAS)
 
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
+This app does not use EAS Build or EAS Update. The APK is built and signed on GitHub Actions (`.github/workflows/app-release.yml`, tag `app-v<version>`). JS-only changes ship silently through self-hosted `expo-updates` (`.github/workflows/app-ota.yml`; files in a GitHub prerelease, manifest from the Worker at `/api/app/manifest`). Native changes need a new APK. Details: `docs/agent/deploy.md` → "Phone app releases" and "Silent updates".
 
 ## Rules
 
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
+- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or the APK workflow.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md

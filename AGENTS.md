@@ -1,6 +1,6 @@
 # Aayam timetable
 
-Live college timetable at https://aayam.kv404.dev. Public Google Sheets (one per program and batch) are the only source; the app downloads their xlsx export and never writes back. Sheet links live in D1 (`timetable_sheet_links`), set by admins at `/admin`. Students pick a batch, then a section. Faculty sign in with Google and see every lecture under their name. Admins also post notices there. The app shows only the current week.
+Live college timetable at https://aayam.kv404.dev. Public Google Sheets (one per program and batch) are the only source; the app downloads their xlsx export and never writes back. Sheet links live in D1 (`timetable_sheet_links`), set by admins. Students pick a batch, then a section. Faculty sign in with Google and see every lecture under their name. Admins are Google faculty with `faculty_directory.can_manage_faculty = 1`; they get an Admin button on their own timetable (sheet links, notices, exam time, visiting-faculty codes). There is no admin password and no `/admin` page. The app shows only the current week.
 
 Everything runs on **Cloudflare Workers Free + D1**, with the heavy work in a **GitHub Actions job**:
 
@@ -12,7 +12,7 @@ browser ◀── static SPA (free) + /api/* ◀── Worker (≤10 ms CPU: D1 
                                              └─ cron */5 and admin actions dispatch the job
 ```
 
-Layout: `client/` (React app; week grid is `WeeklyView.tsx` + `TimeGrid.tsx`), `server/src/edge/` (Worker), `server/src/job/` (sync job), `server/src/services/` (download, parser, change detection), `shared/` (types, scope keys, faculty matching), `mobile/` (native Android app, Expo: same /api, widgets, push, update check), `migrations/` (D1, add-only), `docs/agent/` (the only design docs). `README.md` is the public overview with screenshots in `docs/screenshots/`; keep both true when the UI or features change. Do not add planning or strategy docs to the repo.
+Layout: `client/` (React app; week grid is `WeeklyView.tsx` + `TimeGrid.tsx`), `server/src/edge/` (Worker), `server/src/job/` (sync job), `server/src/services/` (download, parser, change detection), `shared/` (types, scope keys, faculty matching), `mobile/` (native Android app, Expo: same /api, widgets, push, in-app APK install, silent updates from `/api/app/manifest`), `migrations/` (D1, add-only), `docs/agent/` (the only design docs). `README.md` is the public overview with screenshots in `docs/screenshots/`; keep both true when the UI or features change. Do not add planning or strategy docs to the repo.
 
 This file is the rulebook, injected every turn. Open **one** context file for the task, then only the source files it names. Do not list the repo, grep the whole tree, or open `node_modules/`, `.wrangler/`, `server/data/`, or `*.sqlite`.
 
@@ -32,7 +32,7 @@ Shared types and faculty matching are in `docs/agent/server.md`. Read a second f
 - **The Worker (`server/src/edge/`) never parses a sheet, builds a timetable, or `JSON.parse`s a timetable body.** It reads a prebuilt `snapshots` row and concatenates strings. Workers Free is 10 ms CPU per request; one sheet costs 150–400 ms. New read features are rendered by the job (`server/src/views.ts`, `server/src/job/snapshots.ts`) and stored as snapshots.
 - The Worker has no `node:` imports, no `process`, no npm packages. It may import `shared/*.ts`, `server/src/config.ts` (keep that file free of Node built-ins), and `server/src/d1/sql.ts`. `npm run check:worker` must pass.
 - Snapshot keys come only from `shared/scope.ts` (`scopeKey`, `snapshotKeys`). Job and Worker both call it; never build a key by hand.
-- Sheet links live only in D1 `timetable_sheet_links` (admin repoints them at `/admin`). No `SPREADSHEET_*` env vars, no sheet ids in code.
+- Sheet links live only in D1 `timetable_sheet_links` (an admin repoints them in the Admin sheet). No `SPREADSHEET_*` env vars, no sheet ids in code.
 - D1 is the only database. Do not add another one, a KV/Redis cache, or any write path to Google Sheets. Schema changes are a new `migrations/000N_*.sql`, additive; never edit an applied migration.
 - All SQL goes through `SqlDb` (`server/src/d1/sql.ts`). Timestamps are ISO strings.
 - Only `/api/*` runs the Worker (`run_worker_first`). Static assets stay free; do not route pages through the Worker.
@@ -59,7 +59,9 @@ Shared types and faculty matching are in `docs/agent/server.md`. Read a second f
 - Adding a setup step must not reset a returning student's theme or cohort. Role is `timetable-role`; missing role shows "Who are you?" once.
 - The app shows only the current week. There is no past-week view or `/api/week`; past weeks stay in the D1 archive only.
 - There is no MCP server or OAuth endpoint. Do not add one back without asking.
+- App updates: JS-only changes ship silently with `gh workflow run app-ota.yml` (self-hosted expo-updates: GitHub prerelease files, D1 `app_updates`, Worker `/api/app/manifest`). Native changes (`mobile/package.json`, `app.json`) need a new APK tag `app-v<version>`. No EAS Update or EAS Build, no Expo account.
 - Wide Week and Day views are an hour grid (`TimeGrid.tsx`) with the old card style (`classNameFor`). All classes, Whole batch and My cohorts are a cohort board: day tabs, one column per cohort. Back-to-back periods of one class stay separate cards, joined by a strip that shows the short break. A break at the same time on neighbouring days is one band.
+- Cards use the soft subject tint (16% of the subject colour, normal text) on the site and the phone. Do not bring back the tonal oklch containers.
 - Polling stays cheap: about every 5 min while visible, none while hidden, and no cache-busting (the Worker answers 304s). The free plan allows 100k API requests a day.
 
 ## Commands
