@@ -46,7 +46,6 @@ import { cohortToSlug, slugToCohort } from "@/lib/slug";
 const loadDashboard = () => import("@/components/Dashboard");
 const Dashboard = lazy(() => loadDashboard().then((m) => ({ default: m.Dashboard })));
 const AppAuthPage = lazy(() => import("@/components/AppAuthPage").then((m) => ({ default: m.AppAuthPage })));
-const PitchPage = lazy(() => import("@/components/PitchPage").then((m) => ({ default: m.PitchPage })));
 const PrivacyPolicy = lazy(() => import("@/components/PrivacyPolicy").then((m) => ({ default: m.PrivacyPolicy })));
 const TermsOfService = lazy(() => import("@/components/TermsOfService").then((m) => ({ default: m.TermsOfService })));
 const FacultyLoginModal = lazy(() => import("@/components/FacultyLoginModal").then((m) => ({ default: m.FacultyLoginModal })));
@@ -76,7 +75,6 @@ function readScopeFromUrl(choices: CohortChoice[]): {
     p === "/terms-of-service" ||
     p === "/privacy" ||
     p === "/privacy-policy" ||
-    p === "/pitch" ||
     p === "/app-auth"
   ) {
     return null;
@@ -127,7 +125,6 @@ function pathRoute(pathname: string) {
   const p = pathname.toLowerCase().replace(/\/+$/, "") || "/";
   if (p === "/privacy" || p === "/privacy-policy") return "/privacy";
   if (p === "/terms" || p === "/terms-of-service") return "/terms";
-  if (p === "/pitch") return "/pitch";
   if (p === "/app-auth") return "/app-auth";
   return "/";
 }
@@ -545,42 +542,6 @@ export function App() {
     return ["terms", (
       <TermsOfService
         onBack={leaveLegalPage}
-      />
-    )];
-  }
-
-  if (route === "/pitch") {
-    const saved = readStoredCohort();
-    return ["pitch", (
-      <PitchPage
-        hasSavedAccess={Boolean(saved)}
-        savedLabel={saved ? cohortLabel(saved) : ""}
-        onContinue={() => {
-          if (!saved) return;
-          saveCohort(saved);
-          saveRole("student");
-          window.history.pushState(null, "", `/${cohortToSlug(saved)}`);
-          setScope({ division: saved });
-          setConfigured(true);
-          setRoute("/");
-        }}
-        onOpenStudent={() => {
-          window.history.pushState(null, "", "/?enter=student");
-          setConfigured(false);
-          setScope({});
-          setRoute("/");
-        }}
-        onOpenFaculty={() => {
-          window.history.pushState(null, "", "/?enter=faculty");
-          setConfigured(false);
-          setScope({});
-          setRoute("/");
-        }}
-        onOpenPage={(event, url) => {
-          event.preventDefault();
-          window.history.pushState(null, "", url);
-          setRoute(pathRoute(url));
-        }}
       />
     )];
   }
