@@ -24,6 +24,7 @@ export interface AdminNotice {
 export interface AdminSession {
   signedIn: boolean;
   sheets: AdminSheet[];
+  examSheetUrl: string;
   notices: AdminNotice[];
   examMode: boolean;
 }
@@ -44,7 +45,7 @@ async function send(path: string, body?: unknown) {
     headers: adminHeaders(body !== undefined),
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const payload = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string; signedIn?: boolean; sheets?: AdminSheet[]; notices?: AdminNotice[]; examMode?: boolean; delivered?: number; syncing?: boolean; queued?: boolean };
+  const payload = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string; signedIn?: boolean; sheets?: AdminSheet[]; examSheetUrl?: string; notices?: AdminNotice[]; examMode?: boolean; delivered?: number; syncing?: boolean; queued?: boolean };
   if (!response.ok) throw new Error(payload.error || "That did not work.");
   return payload;
 }
@@ -54,6 +55,7 @@ export function fetchAdminSession() {
     (payload): AdminSession => ({
       signedIn: Boolean(payload.signedIn),
       sheets: payload.sheets ?? [],
+      examSheetUrl: payload.examSheetUrl ?? "",
       notices: payload.notices ?? [],
       examMode: Boolean(payload.examMode),
     }),

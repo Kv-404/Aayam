@@ -340,6 +340,8 @@ export function AdminTools() {
   const [expiresInDays, setExpiresInDays] = useState(3);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [examMode, setExamMode] = useState(false);
+  const [examSheetUrl, setExamSheetUrl] = useState("");
+  const [examSheetDraft, setExamSheetDraft] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
@@ -349,6 +351,7 @@ export function AdminTools() {
     setFaculty(auth.authenticated ? auth.faculty || "" : "");
     setSignedIn(session.signedIn);
     setSheets(session.sheets);
+    setExamSheetUrl(session.examSheetUrl ?? "");
     setNotices(session.notices);
     setExamMode(session.examMode);
     setReady(true);
@@ -372,6 +375,24 @@ export function AdminTools() {
       const label = `${programLabel(sheet.course)} ${batchLabel(sheet.batch)}`;
       // The sheet is read by a background job, so the timetable catches up a little later.
       setNote(result.syncing ? `Saved ${label}. The timetable updates within about a minute.` : `Updated ${label}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The sheet could not be saved.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function saveExamSheet() {
+    const url = examSheetDraft.trim();
+    if (!url) return;
+    setError("");
+    setNote("");
+    setBusy("exams-sheet");
+    try {
+      const result = await saveAdminSheet("Exams", "current", url);
+      if (typeof result.examSheetUrl === "string") setExamSheetUrl(result.examSheetUrl);
+      setExamSheetDraft("");
+      setNote(result.syncing ? "Saved Exam schedule sheet. It updates within about a minute." : "Updated Exam schedule sheet.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "The sheet could not be saved.");
     } finally {
@@ -537,6 +558,33 @@ export function AdminTools() {
                   </li>
                 );
               })}
+              <li className="grid gap-2 rounded-2xl border border-border p-4">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="font-medium">Exam Portal · Live Schedule</p>
+                </div>
+                {examSheetUrl ? (
+                  <a href={examSheetUrl} target="_blank" rel="noreferrer" className="truncate text-xs text-muted-foreground hover:text-foreground">
+                    {examSheetUrl}
+                  </a>
+                ) : (
+                  <p className="text-xs text-muted-foreground">No exam sheet configured yet.</p>
+                )}
+                <input
+                  value={examSheetDraft}
+                  onChange={(event) => setExamSheetDraft(event.target.value)}
+                  placeholder="Paste exam Google Sheet link"
+                  aria-label="Exam portal sheet link"
+                  className="rounded-xl border border-border bg-transparent px-3 py-2.5 text-sm outline-none focus:border-foreground"
+                />
+                <button
+                  type="button"
+                  onClick={() => void saveExamSheet()}
+                  disabled={!examSheetDraft.trim() || busy === "exams-sheet"}
+                  className="justify-self-start rounded-lg bg-foreground px-3 py-2 text-sm text-background disabled:opacity-40"
+                >
+                  Update
+                </button>
+              </li>
             </ul>
           </section>
 

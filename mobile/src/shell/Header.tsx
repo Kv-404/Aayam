@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import * as WebBrowser from "expo-web-browser";
 import { ChevronDown, GraduationCap, Search } from "lucide-react-native";
 import type { PublicLecture } from "@shared/types.ts";
 import { cohortLabel } from "@shared/cohort.ts";
@@ -11,7 +10,6 @@ import { dayShort, isOff, range } from "../cards";
 import { radii, tint, type, useLook } from "../theme";
 import { IconButton, T } from "../ui";
 
-export const EXAM_URL = "https://exam.somyacodes.in/";
 // The site's Now tag (emerald-500).
 const LIVE_GREEN = "#10b981";
 
@@ -39,14 +37,15 @@ export function nowOrNext(lectures: PublicLecture[], timezone: string, clock: nu
 
 /**
  * Top bar: logo (opens the "I am" screen), the cohort or teacher scope with a chevron (opens its sheet),
- * Search on the right. Under it, the Now or Next line, and a red Exam timetable chip in exam season.
- * On Settings it is only the screen title.
+ * Search on the right. Under it, the Now or Next line and the always-visible Exams chip (red in exam season).
+ * On Settings and Exams it is the screen title.
  */
 export function Header({
   title,
   onScope,
   onSearch,
   onHome,
+  onExams,
   lectures,
   timezone,
   wide,
@@ -58,13 +57,14 @@ export function Header({
   onScope: () => void;
   onSearch: () => void;
   onHome: () => void;
+  onExams: () => void;
   lectures: PublicLecture[];
   timezone: string;
   wide: boolean;
   /** Teachers see the cohort on the Now line. */
   faculty: boolean;
   examMode: boolean;
-  /** Set on screens without a scope (Settings). */
+  /** Set on screens without a scope (Settings, Exams). */
   screenTitle?: string;
 }) {
   const { theme } = useLook();
@@ -102,7 +102,7 @@ export function Header({
           </>
         )}
       </View>
-      {!screenTitle && (next || examMode) ? (
+      {!screenTitle ? (
         <View style={styles.lineRow}>
           {next ? (
             <View
@@ -133,19 +133,22 @@ export function Header({
           ) : (
             <View style={{ flex: 1 }} />
           )}
-          {examMode ? (
-            <Pressable
-              onPress={() => void WebBrowser.openBrowserAsync(EXAM_URL)}
-              accessibilityRole="link"
-              accessibilityLabel="Exam timetable"
-              style={({ pressed }) => [styles.exam, { backgroundColor: pressed ? tint(theme.danger, 0.28) : tint(theme.danger, 0.16), borderColor: tint(theme.danger, 0.4) }]}
-            >
-              <GraduationCap size={16} color={theme.danger} strokeWidth={2} />
-              <T w="bold" style={[type.meta, { color: theme.danger }]} lines={1}>
-                {next ? "Exams" : "Exam timetable"}
-              </T>
-            </Pressable>
-          ) : null}
+          <Pressable
+            onPress={onExams}
+            accessibilityRole="button"
+            accessibilityLabel="Exam Portal"
+            style={({ pressed }) => [
+              styles.exam,
+              examMode
+                ? { backgroundColor: pressed ? tint(theme.danger, 0.28) : tint(theme.danger, 0.16), borderColor: tint(theme.danger, 0.4) }
+                : { backgroundColor: pressed ? theme.muted : theme.card, borderColor: theme.border },
+            ]}
+          >
+            <GraduationCap size={16} color={examMode ? theme.danger : theme.fg} strokeWidth={2} />
+            <T w="bold" style={[type.meta, { color: examMode ? theme.danger : theme.fg }]} lines={1}>
+              {next ? "Exams" : "Exam timetable"}
+            </T>
+          </Pressable>
         </View>
       ) : null}
     </View>

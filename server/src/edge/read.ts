@@ -265,6 +265,55 @@ export async function bootstrap(ctx: Ctx, options: { forceRefreshing?: boolean }
   return jsonText(body, 200, options.forceRefreshing ? { "Cache-Control": "no-store" } : { ETag: etag });
 }
 
+/** `GET /api/exams` (index) or `GET /api/exams?batch=<YYYY-YY>` (full batch students). */
+export async function exams(ctx: Ctx) {
+  const batch = ctx.url.searchParams.get("batch")?.trim() ?? "";
+  if (batch) {
+    if (!/^\d{4}-\d{2}$/.test(batch)) return errorJson(400, "Invalid batch.");
+    const rows = await ctx.db.all<{ body: string; hash: string; updated_at: string }>(
+      "SELECT body, hash, updated_at FROM snapshots WHERE key = ?",
+      [snapshotKeys.examsBatch(batch)],
+    );
+    const row = rows[0];
+    if (!row?.body) return errorJson(404, "Exam schedule not found for this batch.");
+    const etag = `W/"exams.${batch}.${row.hash}"`;
+    if (etagMatches(ctx.request.headers.get("If-None-Match"), etag)) {
+      return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "no-cache" } });
+    }
+    const body =
+      row.body.length > 2
+        ? row.body.slice(0, -1) + ',"syncedAt":' + JSON.stringify(stamp(row.updated_at)) + "}"
+        : row.body;
+    return jsonText(body, 200, { ETag: etag });
+  }
+
+  const nowMs = Date.now();
+  const rows = await select(ctx.db, [snapshotPart([snapshotKeys.examsIndex], ""), jobPart]);
+  const row = snapshot(rows, snapshotKeys.examsIndex);
+  const jobRow = rows.find((item) => item.kind === "j");
+  const job: JobState | null = jobRow ? { requested_at: jobRow.a, dispatched_at: jobRow.b, finished_at: jobRow.c } : null;
+
+  if (!row?.c) {
+    if (!recentlyDispatched(job, nowMs)) ctx.exec.waitUntil(requestSync(ctx.env, "stale", { db: ctx.db }));
+    return errorJson(503, "Exam schedule is not ready yet.", { "Retry-After": "30" });
+  }
+
+  const refreshing = isRefreshing(job, nowMs);
+  if (isStale(job, row.d, nowMs) && !recentlyDispatched(job, nowMs)) {
+    ctx.exec.waitUntil(requestSync(ctx.env, "stale", { db: ctx.db }));
+  }
+
+  const etag = `W/"exams.index.${row.b ?? ""}.${refreshing ? 1 : 0}"`;
+  if (etagMatches(ctx.request.headers.get("If-None-Match"), etag)) {
+    return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "no-cache" } });
+  }
+  const body =
+    row.c.length > 2
+      ? row.c.slice(0, -1) + ',"syncedAt":' + JSON.stringify(stamp(row.d)) + ',"refreshing":' + refreshing + "}"
+      : row.c;
+  return jsonText(body, 200, { ETag: etag });
+}
+
 /** `GET /api/calendar.ics?division=` or `?faculty=` */
 export async function calendar(ctx: Ctx) {
   const division = (ctx.url.searchParams.get("division") ?? ctx.url.searchParams.get("cohort") ?? "").trim();

@@ -5,7 +5,7 @@ import { authConfig, authGoogle, authLogout, authMe } from "./auth.ts";
 import { adminFacultyCodes, adminFacultyCodesList, authCode } from "./facultyCodes.ts";
 import { database, type Ctx, type Env, type ExecutionContextLike } from "./env.ts";
 import { allowedOrigins, errorJson, HttpError, preflight, withCors, withSecurityHeaders } from "./http.ts";
-import { bootstrap, calendar, changes, dbStatus, health } from "./read.ts";
+import { bootstrap, calendar, changes, dbStatus, exams, health } from "./read.ts";
 import { requestSync } from "./sync.ts";
 
 export type { Env } from "./env.ts";
@@ -19,6 +19,7 @@ type Handler = (ctx: Ctx) => Response | Promise<Response>;
 
 const routes: Record<string, Handler> = {
   "GET /api/bootstrap": (ctx) => bootstrap(ctx),
+  "GET /api/exams": (ctx) => exams(ctx),
   "POST /api/sync": async (ctx) => {
     await requestSync(ctx.env, "manual", { user: true, db: ctx.db });
     return bootstrap(ctx, { forceRefreshing: true });

@@ -8,7 +8,7 @@ import { findCoordinator } from "@shared/coordinators.ts";
 import type { LensId, Who } from "../prefs";
 import { radii, tint, type, useLook } from "../theme";
 import { LookControls, MenuRow, Segment, SwitchRow, T } from "../ui";
-import { EXAM_URL, useClock } from "../shell/Header";
+import { useClock } from "../shell/Header";
 import { AboutSection } from "./About";
 import { CalendarSheet } from "./CalendarSheet";
 import { ago, Group } from "./parts";
@@ -35,6 +35,7 @@ export function SettingsScreen({
   onLens,
   onSwitchCohort,
   onChangeBatch,
+  onExams,
   onLogout,
   onNotice,
   bottomInset,
@@ -53,6 +54,7 @@ export function SettingsScreen({
   onLens: (lens: LensId) => void;
   onSwitchCohort: () => void;
   onChangeBatch: () => void;
+  onExams: () => void;
   onLogout: () => void;
   onNotice: (text: string) => void;
   bottomInset: number;
@@ -133,12 +135,11 @@ export function SettingsScreen({
         {sheetUrl ? <MenuRow theme={theme} role="link" icon={icon(FileSpreadsheet)} label="Open the sheet" note="Your batch's Google Sheet" onPress={() => void WebBrowser.openBrowserAsync(sheetUrl)} /> : null}
         <MenuRow
           theme={theme}
-          role="link"
           icon={icon(GraduationCap, data.examMode ? theme.danger : theme.fg)}
-          label="Exam timetable"
-          note={data.examMode ? "Exam season: AT/KT and every exam schedule" : "University exam site"}
-          onPress={() => void WebBrowser.openBrowserAsync(EXAM_URL)}
-          trailing={data.examMode ? <View style={[styles.dot, { backgroundColor: theme.danger, borderColor: tint(theme.danger, 0.3) }]} /> : undefined}
+          label="Exam Portal"
+          note={data.examMode ? "Exam season: live panels, rooms & calendar" : "Search live exam schedule & panels"}
+          onPress={onExams}
+          trailing={data.examMode ? <View style={[styles.dot, { backgroundColor: theme.danger, borderColor: tint(theme.danger, 0.3) }]} /> : chevron}
         />
         <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
           <View>

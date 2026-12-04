@@ -19,6 +19,7 @@ export function Header({
   onHome,
   onAdmin,
   adminOpen = false,
+  onOpenExams,
 }: {
   scopeMenu: ReactNode;
   /** The Now or Next line, or the weekday picker in Day view. */
@@ -32,6 +33,7 @@ export function Header({
   /** Set only for an admin: shows the Admin button. */
   onAdmin?: () => void;
   adminOpen?: boolean;
+  onOpenExams?: () => void;
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur-md short:relative">
@@ -55,20 +57,26 @@ export function Header({
 
           <div className="relative z-30 ml-auto flex shrink-0 items-center gap-1">
             <div className="hidden sm:block">{segment}</div>
-            {examMode && (
-              <a
-                href={EXAM_URL}
-                target="_blank"
-                rel="noreferrer"
-                data-testid="exam-chip"
-                aria-label="Exam timetable"
-                title="Exam timetable"
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-danger-soft px-3 text-meta font-semibold text-danger ring-1 ring-danger/40 hover:bg-danger/20 sm:min-h-9"
-              >
-                <GraduationCap className="size-4 shrink-0" aria-hidden="true" />
-                <span className="hidden xs:inline">Exam</span>
-              </a>
-            )}
+            <a
+              href={EXAM_URL}
+              onClick={(event) => {
+                if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && onOpenExams) {
+                  event.preventDefault();
+                  onOpenExams();
+                }
+              }}
+              data-testid="exam-chip"
+              aria-label="Exam timetable"
+              title="Exam timetable"
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-meta font-semibold transition-colors sm:min-h-9 ${
+                examMode
+                  ? "bg-danger-soft text-danger ring-1 ring-danger/40 hover:bg-danger/20"
+                  : "border border-border bg-card/70 text-foreground hover:bg-muted"
+              }`}
+            >
+              <GraduationCap className="size-4 shrink-0" aria-hidden="true" />
+              <span className="hidden xs:inline">Exams</span>
+            </a>
             {search}
             {onAdmin && (
               <button

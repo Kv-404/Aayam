@@ -45,6 +45,7 @@ import { cohortToSlug, slugToCohort } from "@/lib/slug";
 // Pages a timetable visit never opens load on demand.
 const loadDashboard = () => import("@/components/Dashboard");
 const Dashboard = lazy(() => loadDashboard().then((m) => ({ default: m.Dashboard })));
+const ExamPortal = lazy(() => import("@/components/exams/ExamPortal").then((m) => ({ default: m.ExamPortal })));
 const AppAuthPage = lazy(() => import("@/components/AppAuthPage").then((m) => ({ default: m.AppAuthPage })));
 const PrivacyPolicy = lazy(() => import("@/components/PrivacyPolicy").then((m) => ({ default: m.PrivacyPolicy })));
 const TermsOfService = lazy(() => import("@/components/TermsOfService").then((m) => ({ default: m.TermsOfService })));
@@ -75,7 +76,9 @@ function readScopeFromUrl(choices: CohortChoice[]): {
     p === "/terms-of-service" ||
     p === "/privacy" ||
     p === "/privacy-policy" ||
-    p === "/app-auth"
+    p === "/app-auth" ||
+    p === "/exams" ||
+    p === "/exam"
   ) {
     return null;
   }
@@ -126,6 +129,7 @@ function pathRoute(pathname: string) {
   if (p === "/privacy" || p === "/privacy-policy") return "/privacy";
   if (p === "/terms" || p === "/terms-of-service") return "/terms";
   if (p === "/app-auth") return "/app-auth";
+  if (p === "/exams" || p === "/exam") return "/exams";
   return "/";
 }
 
@@ -169,8 +173,10 @@ function syncUrl(scope: BootstrapScope) {
   const url = new URL(window.location.href);
   const p = url.pathname.toLowerCase();
   if (pathRoute(p) !== "/") {
-    // /app-auth needs its ?state= from the phone app.
-    if (url.search && pathRoute(p) !== "/app-auth") window.history.replaceState(null, "", url.pathname);
+    // /app-auth needs its ?state=, /exams keeps ?student=.
+    if (url.search && pathRoute(p) !== "/app-auth" && pathRoute(p) !== "/exams") {
+      window.history.replaceState(null, "", url.pathname);
+    }
     return;
   }
 
@@ -550,6 +556,18 @@ export function App() {
     return ["app-auth", <AppAuthPage />];
   }
 
+  if (route === "/exams") {
+    return ["exams", (
+      <ColorProvider theme={preferences.theme}>
+        <ExamPortal
+          theme={preferences.theme}
+          onTheme={preferences.chooseTheme}
+          onBack={leaveLegalPage}
+        />
+      </ColorProvider>
+    )];
+  }
+
   const choices = query.data?.choices && query.data.choices.length > 0 ? query.data.choices : DEFAULT_COHORT_CHOICES;
 
   // Check for unknown slug
@@ -624,6 +642,9 @@ export function App() {
             } else if (url === "/terms" || url === "/terms-of-service") {
               window.history.pushState(null, "", "/terms");
               setRoute("/terms");
+            } else if (url === "/exams" || url === "/exam") {
+              window.history.pushState(null, "", "/exams");
+              setRoute("/exams");
             } else {
               window.history.pushState(null, "", url);
               window.dispatchEvent(new PopStateEvent("popstate"));
@@ -683,6 +704,10 @@ export function App() {
         onReset={handleReset}
         onScopeChange={handleScopeChange}
         scopeAll={Boolean(scope.all)}
+        onOpenExams={() => {
+          window.history.pushState(null, "", "/exams");
+          setRoute("/exams");
+        }}
       />
     </ColorProvider>
   )];

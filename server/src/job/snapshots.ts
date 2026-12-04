@@ -86,7 +86,12 @@ const UPSERT = `INSERT INTO snapshots (key, body, hash, updated_at) VALUES (?, ?
  * Upsert rows whose hash changed and delete keys no longer produced. Content rows go first, then `index`,
  * `sync`, and `changes`, then deletes, so the Worker never resolves a key that is not written yet.
  */
-export async function writeSnapshots(sql: SqlDb, rendered: Map<string, string>, now = new Date()): Promise<SnapshotWrite> {
+export async function writeSnapshots(
+  sql: SqlDb,
+  rendered: Map<string, string>,
+  now = new Date(),
+  options?: { preservePrefixes?: string[] },
+): Promise<SnapshotWrite> {
   const existing = new Map((await sql.all<{ key: string; hash: string }>("SELECT key, hash FROM snapshots")).map((row) => [row.key, row.hash]));
   const stamp = now.toISOString();
   const last = new Set<string>([snapshotKeys.index, snapshotKeys.sync, snapshotKeys.changes]);
@@ -99,7 +104,10 @@ export async function writeSnapshots(sql: SqlDb, rendered: Map<string, string>, 
     if (existing.get(key) === hash) continue;
     (last.has(key) ? after : first).push({ sql: UPSERT, params: [key, body, hash, stamp] });
   }
-  const stale = [...existing.keys()].filter((key) => !rendered.has(key));
+  const preserve = options?.preservePrefixes ?? [];
+  const stale = [...existing.keys()].filter(
+    (key) => !rendered.has(key) && !preserve.some((prefix) => key.startsWith(prefix)),
+  );
   const deletes: SqlStatement[] = [];
   for (let index = 0; index < stale.length; index += 2000) {
     deletes.push({ sql: "DELETE FROM snapshots WHERE key IN (SELECT value FROM json_each(?))", params: [JSON.stringify(stale.slice(index, index + 2000))] });

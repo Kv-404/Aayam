@@ -8,6 +8,7 @@ import { cohortLabel } from "@shared/cohort.ts";
 import { consumeAuthUrl, facultyMe, fetchBootstrap, isSignInWaiting, requestSync } from "./src/api";
 import { clearWho, defaultLook, readLook, readSession, readWho, saveLook, saveStudent, type Look, type Who } from "./src/prefs";
 import { Setup } from "./src/Setup";
+import { ExamsScreen } from "./src/exams/ExamsScreen";
 import { Shell } from "./src/shell/Shell";
 import { ErrorState, LoadingState } from "./src/Timetable";
 import { buildTheme, fonts, LookContext } from "./src/theme";
@@ -130,15 +131,20 @@ export default function App() {
   // The logo opens the "I am" start screen, like the site's `onReset`: nothing saved is cleared,
   // and "Continue to …" (or Android back) returns to the saved timetable.
   const [home, setHome] = useState(false);
+  const [showExams, setShowExams] = useState(false);
   useEffect(() => {
-    if (!home) return;
+    if (!home && !showExams) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (showExams) {
+        setShowExams(false);
+        return true;
+      }
       if (!whoRef.current) return false;
       setHome(false);
       return true;
     });
     return () => sub.remove();
-  }, [home]);
+  }, [home, showExams]);
 
   const logout = async () => {
     // The phone stops getting this person's alerts. The on/off choice stays for the next sign-in.
@@ -162,15 +168,17 @@ export default function App() {
   const switchWho = (next: Who) => void finishSetup(next);
 
   let body;
-  if (error && !data) {
+  if (showExams) {
+    body = <ExamsScreen onClose={() => setShowExams(false)} />;
+  } else if (error && !data) {
     body = <ErrorState message={error} onRetry={() => void load(whoRef.current)} />;
   } else if (!data || who === undefined || !fontsReady) {
     body = <LoadingState />;
   } else if (!who) {
-    body = <Setup choices={data.choices ?? []} onDone={(next) => void finishSetup(next)} />;
+    body = <Setup choices={data.choices ?? []} onDone={(next) => void finishSetup(next)} onExams={() => setShowExams(true)} />;
   } else if (home) {
     const resume = who.role === "student" ? cohortLabel(who.student.division) : who.faculty.faculty;
-    body = <Setup choices={data.choices ?? []} resume={{ label: resume, onPress: () => setHome(false) }} onDone={(next) => void finishSetup(next)} />;
+    body = <Setup choices={data.choices ?? []} resume={{ label: resume, onPress: () => setHome(false) }} onDone={(next) => void finishSetup(next)} onExams={() => setShowExams(true)} />;
   } else {
     body = <Shell data={data} who={who} refreshing={refreshing} onRefresh={() => void refresh()} onLogout={() => void logout()} onHome={() => setHome(true)} onWho={switchWho} />;
   }
@@ -179,7 +187,7 @@ export default function App() {
     <SafeAreaProvider>
       <LookContext.Provider value={{ theme, setLook }}>
         <StatusBar style={theme.isDark ? "light" : "dark"} />
-        {data && who && fontsReady && !home ? body : <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>{body}</SafeAreaView>}
+        {data && who && fontsReady && !home && !showExams ? body : <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>{body}</SafeAreaView>}
       </LookContext.Provider>
     </SafeAreaProvider>
   );

@@ -1,12 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
-import { primarySheetId, type AppConfig, type SheetSource } from "../config.ts";
+import { buildExamBatch, buildExamIndex } from "../../../shared/exams.ts";
+import { snapshotKeys } from "../../../shared/scope.ts";
+import { primarySheetId, spreadsheetUrl, type AppConfig, type SheetSource } from "../config.ts";
 import { openDatabase, readSyncState, type AppDatabase } from "../db.ts";
 import type { SqlDb } from "../d1/sql.ts";
 import { programKey } from "../program.ts";
+import { parseExamWorkbook } from "../services/examParser.ts";
 import { fetchSpreadsheet } from "../services/googleSheetsService.ts";
 import { persistCancelledRemovals } from "../services/persistCancelled.ts";
-import { resolveSheetSources } from "../services/sheetOverrides.ts";
+import { readExamSheetId, resolveSheetSources } from "../services/sheetOverrides.ts";
 import { runSync, type SyncOutcome, type WorkbookFile } from "../services/syncScheduler.ts";
 import { loadSnapshot } from "../services/timetableSnapshotService.ts";
 import { ensurePublishedTable, hydrateFromD1, publishToD1, readRemoteSync, type PublishResult } from "./archive.ts";
@@ -29,6 +32,7 @@ export interface JobOptions {
   /** Reuse an open working database (tests, `--watch`). */
   workingDb?: AppDatabase;
   download?: (source: SheetSource) => Promise<Buffer>;
+  downloadExam?: (spreadsheetId: string) => Promise<Buffer>;
   now?: () => Date;
   log?: (line: string) => void;
   /** Phone push transport. Tests pass a fake; default is Expo's push service. */
@@ -199,10 +203,34 @@ export async function runJob(options: JobOptions): Promise<JobResult> {
     saveMeta(result.archive.revision);
     lap("archive");
 
-    // 4. Every API response.
+    // 4. Every API response (timetable + live exam sheet snapshots when configured in D1).
     const rendered = renderSnapshots(db, config, now());
+    const preservePrefixes: string[] = [];
+    const examSheetId = await readExamSheetId(sql);
+    if (examSheetId) {
+      try {
+        const examBuffer = options.downloadExam
+          ? await options.downloadExam(examSheetId)
+          : (await fetchSpreadsheet({ spreadsheetId: examSheetId })).buffer;
+        const sheetLink = spreadsheetUrl(examSheetId);
+        const dataset = await parseExamWorkbook(examBuffer, {
+          sourceFile: "Google Sheets (Live)",
+          spreadsheetUrl: sheetLink,
+        });
+        rendered.set(snapshotKeys.examsIndex, JSON.stringify(buildExamIndex(dataset, sheetLink)));
+        for (const batchInfo of dataset.batches) {
+          rendered.set(
+            snapshotKeys.examsBatch(batchInfo.batch),
+            JSON.stringify(buildExamBatch(dataset, batchInfo.batch)),
+          );
+        }
+      } catch (error) {
+        preservePrefixes.push("exams:");
+        log(`[job] exam sheet sync failed, keeping last copy: ${error instanceof Error ? error.message : error}`);
+      }
+    }
     lap("render");
-    result.snapshots = await writeSnapshots(sql, rendered, now());
+    result.snapshots = await writeSnapshots(sql, rendered, now(), { preservePrefixes });
     lap("snapshots");
 
     // 5. Queued notices (web push), then the phone app: new timetable changes and the same notices.

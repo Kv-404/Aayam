@@ -317,6 +317,7 @@ export function Dashboard(props: DashboardProps) {
         onHome={() => onReset?.()}
         onAdmin={role === "faculty" && state.isAdmin ? () => openOnly("admin") : undefined}
         adminOpen={adminOpen}
+        onOpenExams={props.onOpenExams}
       />
       {role === "student" ? <StudentNoticeBar notices={data.notices ?? []} optedIn={notifications.optedIn} /> : null}
       {state.examMode && !state.examNoticeClosed && (
@@ -327,12 +328,16 @@ export function Dashboard(props: DashboardProps) {
         >
           <GraduationCap className="size-4 shrink-0" aria-hidden="true" />
           <p className="min-w-0 flex-1 leading-snug">
-            AT/KT and every exam schedule are on the exam site.
+            AT/KT and every exam schedule are on the exam portal.
           </p>
           <a
             href={EXAM_URL}
-            target="_blank"
-            rel="noreferrer"
+            onClick={(event) => {
+              if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && props.onOpenExams) {
+                event.preventDefault();
+                props.onOpenExams();
+              }
+            }}
             className="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-danger px-3 text-meta font-semibold text-danger-foreground hover:opacity-90 sm:min-h-8"
           >
             Open
@@ -462,6 +467,7 @@ export function Dashboard(props: DashboardProps) {
         onRefresh={onRefresh}
         onStudentLogout={state.handleStudentLogout}
         onFacultyLogout={() => void state.handleFacultyLogout()}
+        onOpenExams={props.onOpenExams}
       />
       <ShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       {notice && (

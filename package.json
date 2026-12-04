@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "npm run db:local && mkdir -p client/dist && concurrently -k -n api,sync,client -c blue,magenta,green \"wrangler dev --port 8787\" \"npm run sync -- --local-auto --watch 120\" \"npm run dev -w client\"",
     "db:local": "wrangler d1 migrations apply timetable --local",
+    "exams:parse": "tsx scripts/parse-exams.ts",
     "sync": "tsx server/src/job/run.ts",
     "build": "npm run build -w client",
     "test": "npm run test -w server",

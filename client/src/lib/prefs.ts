@@ -480,3 +480,74 @@ export function clearSearchHistory() {
   storageSet(searchHistoryKey, "[]");
   return [];
 }
+
+const examRecentKey = "aayam-exam-recent";
+const examRecentLimit = 6;
+
+export function readExamRecent(): string[] {
+  try {
+    const raw = storageGet(examRecentKey);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === "string" && item.trim().length > 0).slice(0, examRecentLimit);
+  } catch {
+    return [];
+  }
+}
+
+export function rememberExamStudent(studentId: string): string[] {
+  const id = studentId.trim();
+  if (!id) return readExamRecent();
+  const next = [id, ...readExamRecent().filter((item) => item !== id)].slice(0, examRecentLimit);
+  storageSet(examRecentKey, JSON.stringify(next));
+  return next;
+}
+
+const examIndexCacheKey = "aayam-exams-cache:index";
+const examBatchCachePrefix = "aayam-exams-cache:b:";
+
+export function readCachedExamIndex<T = unknown>(): T | undefined {
+  if (typeof window === "undefined") return undefined;
+  const raw = storageGet(examIndexCacheKey);
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as { directory?: unknown[] };
+    if (parsed && Array.isArray(parsed.directory)) return parsed as T;
+  } catch {}
+  return undefined;
+}
+
+export function saveCachedExamIndex(data: unknown) {
+  if (typeof window === "undefined" || !data) return;
+  storageSet(examIndexCacheKey, JSON.stringify(data));
+}
+
+export function readCachedExamBatch<T = unknown>(batch: string): T | undefined {
+  if (typeof window === "undefined" || !batch) return undefined;
+  const raw = storageGet(`${examBatchCachePrefix}${batch}`);
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as { students?: unknown[] };
+    if (parsed && Array.isArray(parsed.students)) return parsed as T;
+  } catch {}
+  return undefined;
+}
+
+export function saveCachedExamBatch(batch: string, data: unknown) {
+  if (typeof window === "undefined" || !batch || !data) return;
+  storageSet(`${examBatchCachePrefix}${batch}`, JSON.stringify(data));
+}
+
+export type ExamViewId = "timeline" | "calendar" | "table" | "subject";
+const examViewKey = "aayam-exam-view";
+const examViews: ExamViewId[] = ["timeline", "calendar", "table", "subject"];
+
+export function readExamView(): ExamViewId {
+  const raw = storageGet(examViewKey);
+  return examViews.includes(raw as ExamViewId) ? (raw as ExamViewId) : "timeline";
+}
+
+export function saveExamView(view: ExamViewId) {
+  storageSet(examViewKey, view);
+}

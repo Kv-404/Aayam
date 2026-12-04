@@ -6,7 +6,7 @@ import { Sheet } from "@/components/dashboard/Sheet";
 import { appleWeekCalendarUrl, calendarFeedUrl, googleWeekCalendarUrl, outlookWeekCalendarUrl } from "@/lib/calendar";
 import { themes, type MeetAction, type ThemeId, type ViewerRole } from "@/lib/prefs";
 
-export const EXAM_URL = "https://exam.somyacodes.in/";
+export const EXAM_URL = "/exams";
 
 const rowClass = "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-body transition-colors hover:bg-muted disabled:opacity-45";
 
@@ -117,6 +117,7 @@ export function SettingsSheet({
   onRefresh,
   onStudentLogout,
   onFacultyLogout,
+  onOpenExams,
 }: {
   open: boolean;
   onClose: () => void;
@@ -145,6 +146,7 @@ export function SettingsSheet({
   onRefresh: () => void;
   onStudentLogout: () => void;
   onFacultyLogout: () => void;
+  onOpenExams?: () => void;
 }) {
   return (
     <Sheet open={open} onClose={onClose} title="Settings" testId="settings-sheet">
@@ -244,8 +246,13 @@ export function SettingsSheet({
         </button>
         <a
           href={EXAM_URL}
-          target="_blank"
-          rel="noreferrer"
+          onClick={(event) => {
+            if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && onOpenExams) {
+              event.preventDefault();
+              onClose();
+              onOpenExams();
+            }
+          }}
           data-testid="exam-schedule"
           data-exam-mode={examMode ? "on" : "off"}
           className={`${rowClass} ${examMode ? "text-danger" : ""}`}

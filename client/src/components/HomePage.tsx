@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { cohortLabel, cohortPrograms, cohortYears, cohortsInYear, type CohortChoice, DEFAULT_COHORT_CHOICES } from "@shared/cohort";
-import { ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, GraduationCap } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { AayamIcon } from "@/components/AayamLogo";
 import { readStoredCohort, saveRole, saveSetup, saveStudentBatch, type MeetAction, type ThemeId } from "@/lib/prefs";
@@ -41,6 +41,7 @@ export function HomePage({
   onNavigateCohort,
   choices = DEFAULT_COHORT_CHOICES,
   onOpenFacultyLogin,
+  onNavigateUrl,
   onPrefetchBatch,
   theme,
 }: HomePageProps) {
@@ -147,8 +148,20 @@ export function HomePage({
                   </button>
                 ) : null}
                 <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px] text-muted-foreground">
-                  <a href="https://exam.somyacodes.in/" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline">
-                    Exam schedule
+                  <a
+                    href="/exams"
+                    data-testid="home-exams-link"
+                    onClick={(event) => {
+                      if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && onNavigateUrl) {
+                        event.preventDefault();
+                        onNavigateUrl("/exams");
+                      }
+                    }}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card/70 px-3.5 py-2 font-medium text-foreground transition-colors hover:bg-muted"
+                  >
+                    <GraduationCap className="size-4 text-muted-foreground" aria-hidden="true" />
+                    <span>Exam Portal · Dec &apos;26</span>
+                    <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden="true" />
                   </a>
                 </div>
               </div>
