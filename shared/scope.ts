@@ -82,6 +82,4 @@ export const snapshotKeys = {
   changes: "changes",
   bootstrap: (scope: string) => `boot:${scope}`,
   calendar: (scope: string) => `ics:${scope}`,
-  examsIndex: "exams:index",
-  examsBatch: (batch: string) => `exams:b:${batch.trim().toLowerCase()}`,
 };

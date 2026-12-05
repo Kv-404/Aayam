@@ -61,7 +61,6 @@ export interface DashboardProps {
   onReset?: () => void;
   onScopeChange?: (scope: { division?: string; faculty?: string; all?: boolean }) => void;
   scopeAll?: boolean;
-  onOpenExams?: () => void;
 }
 
 function sheetUrlFor(

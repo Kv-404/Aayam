@@ -22,9 +22,7 @@ const VIEW = "timetable-app-view";
 const FACULTY_LENS = "timetable-faculty-lens";
 // `detectedAt` of the newest change the person has seen on the Updates tab. Drives the unread badge.
 const CHANGES_SEEN = "timetable-changes-seen";
-const EXAM_RECENT = "timetable-exam-recent";
-const EXAM_SELECTED = "timetable-exam-selected";
-const EXAM_VIEW = "timetable-exam-view";
+// The session token stays in the keychain, not AsyncStorage.
 const SESSION = "timetable-faculty-session";
 // Phone app only: the one-time `state` of a Google sign-in in progress. Survives Android killing the app.
 const PENDING_AUTH = "timetable-app-auth-state";
@@ -164,8 +162,8 @@ export async function saveSearchHistory(list: string[]) {
   await AsyncStorage.setItem(SEARCH, JSON.stringify(list.slice(0, 8))).catch(() => undefined);
 }
 
-export type TimetableView = "day" | "week" | "exams" | "updates" | "settings";
-const views: TimetableView[] = ["day", "week", "exams", "updates", "settings"];
+export type TimetableView = "day" | "week" | "updates" | "settings";
+const views: TimetableView[] = ["day", "week", "updates", "settings"];
 
 export async function readView(): Promise<TimetableView | null> {
   try {
@@ -238,51 +236,4 @@ export async function readChangesSeen() {
 
 export async function saveChangesSeen(detectedAt: string) {
   await AsyncStorage.setItem(CHANGES_SEEN, detectedAt).catch(() => undefined);
-}
-
-export async function readExamRecent(): Promise<string[]> {
-  try {
-    const raw = await AsyncStorage.getItem(EXAM_RECENT);
-    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((id): id is string => typeof id === "string").slice(0, 6);
-  } catch {
-    return [];
-  }
-}
-
-export async function rememberExamStudent(studentId: string): Promise<string[]> {
-  const prev = await readExamRecent();
-  const next = [studentId, ...prev.filter((id) => id !== studentId)].slice(0, 6);
-  await AsyncStorage.setItem(EXAM_RECENT, JSON.stringify(next)).catch(() => undefined);
-  return next;
-}
-
-export async function readExamSelected(): Promise<string> {
-  try {
-    return (await AsyncStorage.getItem(EXAM_SELECTED)) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-export async function saveExamSelected(studentId: string) {
-  if (!studentId) await AsyncStorage.removeItem(EXAM_SELECTED).catch(() => undefined);
-  else await AsyncStorage.setItem(EXAM_SELECTED, studentId).catch(() => undefined);
-}
-
-export type ExamViewId = "timeline" | "compact" | "subject";
-const examViews: ExamViewId[] = ["timeline", "compact", "subject"];
-
-export async function readExamView(): Promise<ExamViewId> {
-  try {
-    const raw = await AsyncStorage.getItem(EXAM_VIEW);
-    return examViews.includes(raw as ExamViewId) ? (raw as ExamViewId) : "timeline";
-  } catch {
-    return "timeline";
-  }
-}
-
-export async function saveExamView(view: ExamViewId) {
-  await AsyncStorage.setItem(EXAM_VIEW, view).catch(() => undefined);
 }

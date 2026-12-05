@@ -10,7 +10,6 @@ import { askNotificationsOnce, disableNotifications, enableNotifications, ensure
 import { refreshWidgets } from "../widgets/handler";
 import { useLook } from "../theme";
 import { DayScreen, ScopeSheet, SectionSheet, UpdatesScreen, useTimetableModel, WeekScreen } from "../Timetable";
-import { ExamsScreen } from "../exams/ExamsScreen";
 import { SettingsScreen } from "../settings/SettingsScreen";
 import { Header } from "./Header";
 import { NavBar, NAV_HEIGHT } from "./NavBar";
@@ -207,7 +206,7 @@ export function Shell({
     void AsyncStorage.setItem(NOTICE_KEY, JSON.stringify(next)).catch(() => undefined);
   };
 
-  const showHint = !notifyOn && !hintGone && !search && tab !== "settings" && tab !== "exams";
+  const showHint = !notifyOn && !hintGone && !search && tab !== "settings";
   const navSpace = NAV_HEIGHT + insets.bottom;
   const bottomInset = navSpace + (showHint ? HINT_SPACE : 0);
   const screen = { data, who, model, refreshing, onRefresh, onNotice: showNotice, bottomInset };
@@ -229,14 +228,11 @@ export function Shell({
         onLens={setLens}
         onSwitchCohort={() => setSheet("scope")}
         onChangeBatch={onHome}
-        onExams={() => setTab("exams")}
         onLogout={onLogout}
         onNotice={showNotice}
         bottomInset={navSpace}
       />
     );
-  } else if (tab === "exams") {
-    body = <ExamsScreen bottomInset={navSpace} onNotice={showNotice} />;
   } else if (search) {
     body = <SearchPanel lectures={model.mine} lens={model.cardLens} onClose={() => setSearch(false)} onNotice={showNotice} bottomInset={navSpace} />;
   } else if (tab === "day") body = <DayScreen {...screen} />;
@@ -250,16 +246,15 @@ export function Shell({
         onScope={() => setSheet("scope")}
         onSearch={() => setSearch(!search)}
         onHome={onHome}
-        onExams={() => setTab("exams")}
         lectures={model.mine}
         timezone={data.timezone}
         wide={model.wide}
         faculty={!!faculty}
         examMode={data.examMode === true}
-        screenTitle={tab === "settings" ? "Settings" : tab === "exams" ? "Exam Portal" : undefined}
+        screenTitle={tab === "settings" ? "Settings" : undefined}
       />
       <UpdateBanner />
-      {liveNotice && !search && tab !== "settings" && tab !== "exams" ? <NoticeBanner title={liveNotice.title} body={liveNotice.body} onClose={closeNotice} /> : null}
+      {liveNotice && !search && tab !== "settings" ? <NoticeBanner title={liveNotice.title} body={liveNotice.body} onClose={closeNotice} /> : null}
       <View style={{ flex: 1 }}>{body}</View>
 
       {showHint ? (

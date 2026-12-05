@@ -42,14 +42,6 @@ async function sheetRows(db: SqlDb) {
   });
 }
 
-async function examSheetUrlRow(db: SqlDb) {
-  const stored = await db.all<SheetLinkRow>(
-    "SELECT course, batch, spreadsheet_id FROM timetable_sheet_links WHERE lower(course) = 'exams' AND lower(batch) = 'current'",
-  );
-  const id = stored.map((row) => acceptSpreadsheetId(row.spreadsheet_id)).find(Boolean);
-  return id ? spreadsheetUrl(id) : "";
-}
-
 function stamp(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
@@ -132,43 +124,33 @@ export async function checkSheetReadable(id: string): Promise<string | null> {
 export async function adminSession(ctx: Ctx) {
   try {
     if (await requireAdmin(ctx)) return json({ signedIn: false });
-    const [sheets, examSheetUrl, notices, examMode] = await Promise.all([
-      sheetRows(ctx.db),
-      examSheetUrlRow(ctx.db),
-      listRecentNotices(ctx.db),
-      readExamMode(ctx.db),
-    ]);
-    return json({ signedIn: true, sheets, examSheetUrl, notices, examMode });
+    const [sheets, notices, examMode] = await Promise.all([sheetRows(ctx.db), listRecentNotices(ctx.db), readExamMode(ctx.db)]);
+    return json({ signedIn: true, sheets, notices, examMode });
   } catch {
     return json({ signedIn: false });
   }
 }
 
-/** Store a batch's (or Exam portal's) sheet link once the public export reads as xlsx, then ask the job to sync. */
+/** Store a batch's sheet link once the public export reads as xlsx, then ask the job to sync. */
 export async function adminSheets(ctx: Ctx) {
   const denied = await requireAdmin(ctx);
   if (denied) return denied;
   const body = await readJson(ctx.request);
-  const rawCourse = field(body.course, 40);
-  const rawBatch = field(body.batch, 40);
-  const isExamSheet = rawCourse.toLowerCase() === "exams" && rawBatch.toLowerCase() === "current";
-  const template = isExamSheet ? null : cohortTemplate(rawCourse, rawBatch);
+  const template = cohortTemplate(field(body.course, 40), field(body.batch, 40));
   const spreadsheetId = acceptSpreadsheetId(field(body.url, 300));
-  if ((!template && !isExamSheet) || !spreadsheetId) return errorJson(400, "Paste a Google Sheet link for one of the batches.");
+  if (!template || !spreadsheetId) return errorJson(400, "Paste a Google Sheet link for one of the batches.");
   const problem = await checkSheetReadable(spreadsheetId);
   if (problem) return errorJson(400, problem);
-  const course = template ? template.course : "Exams";
-  const batch = template ? template.batch : "current";
   try {
     await ctx.db.run([
       {
         sql: `INSERT INTO timetable_sheet_links (course, batch, spreadsheet_id, updated_at) VALUES (?, ?, ?, ?)
           ON CONFLICT (course, batch) DO UPDATE SET spreadsheet_id = excluded.spreadsheet_id, updated_at = excluded.updated_at`,
-        params: [course, batch, spreadsheetId, new Date().toISOString()],
+        params: [template.course, template.batch, spreadsheetId, new Date().toISOString()],
       },
     ]);
     await requestSync(ctx.env, "sheet", { user: true, db: ctx.db });
-    return json({ ok: true, sheets: await sheetRows(ctx.db), examSheetUrl: await examSheetUrlRow(ctx.db), syncing: true });
+    return json({ ok: true, sheets: await sheetRows(ctx.db), syncing: true });
   } catch {
     return errorJson(503, "The sheet link could not be saved.");
   }

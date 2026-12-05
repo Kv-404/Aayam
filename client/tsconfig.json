@@ -12,7 +12,6 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "moduleDetection": "force",
-    "resolveJsonModule": true,
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"],
@@ -20,5 +19,5 @@
     },
     "types": ["vite/client"]
   },
-  "include": ["src", "../shared/*.ts"]
+  "include": ["src", "../shared/types.ts"]
 }

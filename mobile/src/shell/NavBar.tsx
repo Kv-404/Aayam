@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Animated, Easing, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CalendarDays, CalendarRange, GraduationCap, History, Settings } from "lucide-react-native";
+import { CalendarDays, CalendarRange, History, Settings } from "lucide-react-native";
 import type { TimetableView } from "../prefs";
 import { motion, radii, type, useLook, type Theme } from "../theme";
 import { T, tick, useReducedMotion } from "../ui";
@@ -12,7 +12,6 @@ export const NAV_HEIGHT = 80;
 const tabs: Array<{ id: TimetableView; label: string; Icon: typeof Settings }> = [
   { id: "day", label: "Day", Icon: CalendarDays },
   { id: "week", label: "Week", Icon: CalendarRange },
-  { id: "exams", label: "Exams", Icon: GraduationCap },
   { id: "updates", label: "Updates", Icon: History },
   { id: "settings", label: "Settings", Icon: Settings },
 ];
@@ -112,6 +111,6 @@ function NavItem({
 const styles = StyleSheet.create({
   bar: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth },
   item: { flex: 1, alignItems: "center", justifyContent: "center", gap: 4, minHeight: 48, paddingTop: 12, paddingBottom: 16 },
-  iconWrap: { width: 52, height: 32, alignItems: "center", justifyContent: "center" },
-  badge: { position: "absolute", top: -2, left: 28, minWidth: 18, height: 18, borderRadius: 9, borderWidth: 2, paddingHorizontal: 4, alignItems: "center", justifyContent: "center" },
+  iconWrap: { width: 64, height: 32, alignItems: "center", justifyContent: "center" },
+  badge: { position: "absolute", top: -2, left: 34, minWidth: 18, height: 18, borderRadius: 9, borderWidth: 2, paddingHorizontal: 4, alignItems: "center", justifyContent: "center" },
 });

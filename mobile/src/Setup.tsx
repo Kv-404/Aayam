@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
+import * as WebBrowser from "expo-web-browser";
 import { KeyRound } from "lucide-react-native";
 import { cohortLabel, cohortPrograms, cohortYears, cohortsInYear, type CohortChoice } from "@shared/cohort.ts";
 import { signInFaculty, signInWithCode } from "./api";
@@ -11,6 +12,7 @@ import { BackLink, ChoiceRow, MAX_FONT_SCALE, PrimaryButton, SecondaryButton, T 
 // Copy and labels match client/src/components/HomePage.tsx.
 const programLabel = (course: string) => (course.trim().toLowerCase() === "btech" ? "B.Tech" : course);
 const batchLabel = (batch: string) => batch.replace("-", "–");
+const EXAM_URL = "https://exam.somyacodes.in/";
 const CODE_LENGTH = 6;
 
 type Step = "role" | "program" | "batch" | "cohort" | "faculty" | "code";
@@ -24,15 +26,12 @@ export function Setup({
   choices,
   onDone,
   resume,
-  onExams,
 }: {
   choices: CohortChoice[];
   /** Students are saved by the caller; faculty are already saved at sign-in. */
   onDone: (who: Who) => void;
   /** Opened from the logo with a saved timetable: "Continue to …" goes back to it (site's home page). */
   resume?: { label: string; onPress: () => void };
-  /** Opens the native Exam Portal from the landing screen before sign-in. */
-  onExams?: () => void;
 }) {
   const { theme } = useLook();
   const [step, setStep] = useState<Step>("role");
@@ -124,11 +123,9 @@ export function Setup({
                 // A faculty sign-in here is already saved: Continue opens that timetable, not the old one.
                 <TextLink theme={theme} label={`Continue to ${faculty ? faculty.faculty : resume?.label}`} onPress={faculty ? () => onDone({ role: "faculty", faculty }) : resume!.onPress} />
               ) : null}
-              {onExams ? (
-                <View style={{ marginTop: 12 }}>
-                  <TextLink theme={theme} label="Exam Portal" onPress={onExams} />
-                </View>
-              ) : null}
+              <View style={{ marginTop: 12 }}>
+                <TextLink theme={theme} label="Exam schedule" onPress={() => void WebBrowser.openBrowserAsync(EXAM_URL)} role="link" />
+              </View>
             </>
           ) : null}
           {step === "program"
